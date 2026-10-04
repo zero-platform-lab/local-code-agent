@@ -1053,7 +1053,7 @@ VS Code を日常的に使い、ターミナルのコマンドを読める。**
 | `FR-APRV-05`  | 試験 |                                                                                                                                                                                               |
 | `FR-APRV-05a` | 試験 | プロンプトへ書く文面が、自律モードの設定値から作られること (`core/prompts/sections/__tests__/autonomy.spec.ts`)                                                                               |
 | `FR-APRV-05b` | 試験 |                                                                                                                                                                                               |
-| `FR-APRV-06`  | 試験 |                                                                                                                                                                                               |
+| `FR-APRV-06`  | 試験 | 画面の一覧から、途中のモードを通らずに選んだモードへ切り替えること (`webview-ui/src/components/chat/__tests__/AutonomyModeBadge.spec.tsx`)                                                    |
 | `FR-APRV-07`  | 試験 |                                                                                                                                                                                               |
 | `FR-APRV-07a` | 試験 |                                                                                                                                                                                               |
 | `FR-APRV-07b` | 試験 |                                                                                                                                                                                               |

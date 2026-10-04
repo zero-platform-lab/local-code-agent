@@ -138,11 +138,40 @@ describe("MarkdownBlock — code", () => {
 	})
 
 	it("keeps inline code inline instead of promoting it to a block", async () => {
-		render(<MarkdownBlock markdown="use `npm run test` here" />)
+		const { container } = render(<MarkdownBlock markdown="use `npm run test` here" />)
 
-		const code = await screen.findByText("npm run test")
-		expect(code.tagName).toBe("CODE")
+		await screen.findByText("test")
+		expect(container.querySelector("p > code")?.textContent).toBe("npm run test")
 		expect(screen.queryByTestId("code-block")).not.toBeInTheDocument()
+	})
+
+	it("区切った語を span で包み、空白はそのまま残す（表の中で語の途中で折り返さないため）", async () => {
+		const { container } = render(<MarkdownBlock markdown="run `pnpm ci:local  --strict` now" />)
+
+		await screen.findByText("--strict")
+		const code = container.querySelector("p > code")!
+		// 空白で区切った語だけが span になり、空白（2 つ続くものも）は文字のまま残る。
+		expect([...code.querySelectorAll(".code-word")].map((word) => word.textContent)).toEqual([
+			"pnpm",
+			"ci:local",
+			"--strict",
+		])
+		expect(code.textContent).toBe("pnpm ci:local  --strict")
+	})
+
+	it("表の中のインラインコードも語ごとに包む", async () => {
+		const markdown = ["| cmd |", "| - |", "| `pnpm vsix:linux-x64` |"].join("\n")
+		const { container } = render(<MarkdownBlock markdown={markdown} />)
+
+		await screen.findByRole("table")
+		expect(container.querySelectorAll("td code .code-word")).toHaveLength(2)
+	})
+
+	it("文字列でない子はそのまま描く", () => {
+		const { container } = render(markdownComponents.code({ children: [<b key="b">x</b>] }))
+
+		expect(container.querySelector("code > b")?.textContent).toBe("x")
+		expect(container.querySelector(".code-word")).toBeNull()
 	})
 
 	it("renders nothing for empty markdown", () => {

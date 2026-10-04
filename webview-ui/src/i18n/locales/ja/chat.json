@@ -5,7 +5,15 @@
 		"auto": "自動",
 		"autopilot": "オートパイロット",
 		"plan": "計画",
-		"tooltip": "自律モード: {{mode}}。クリックで {{next}} に切替（Ctrl+Shift+A）"
+		"tooltip": "自律モード: {{mode}}。クリックで選ぶ（Ctrl+Shift+A で次へ切替）",
+		"title": "自律モード",
+		"description": {
+			"manual": "読み取りも含め、すべての操作の前に承認を求める",
+			"autoEdit": "読み取りと編集は承認なし。コマンドの実行は承認を求める",
+			"auto": "読み取り・編集と、許可したコマンドは承認なし",
+			"autopilot": "人に聞かずに最後まで進める。拒否の一覧にないコマンドは実行する",
+			"plan": "読み取りだけ行い、編集とコマンドは実行しない"
+		}
 	},
 	"greeting": "Local Code Agent へようこそ",
 	"task": {

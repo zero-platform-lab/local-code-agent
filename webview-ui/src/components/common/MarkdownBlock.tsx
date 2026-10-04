@@ -173,44 +173,63 @@ const StyledMarkdown = styled.div`
 	}
 
 	/* Table styles for remark-gfm */
+	/* 縞は付けず、行の間に細い線だけを引く。狭いサイドバーで明るい行が目立ちすぎていた。
+	   列の幅は中身に合わせる（auto）。以前は均等な幅（fixed）で、コマンドの列が狭く、
+	   \`pnpm ci:local --\` / \`strict\` のように細かく折り返されていた。 */
+	/* 表は本文より少し小さくする。狭いサイドバーで列が収まりやすくなる。 */
 	table {
+		font-size: 0.9em;
 		border-collapse: collapse;
-		margin: 1em 0;
+		margin: 0.5em 0;
 		width: auto;
-		min-width: 50%;
-		max-width: 100%;
-		table-layout: fixed;
+		table-layout: auto;
 	}
 
 	/* Table wrapper for horizontal scrolling */
 	.table-wrapper {
 		overflow-x: auto;
-		margin: 1em 0;
+		margin: 0.5em 0;
 	}
 
 	th,
 	td {
-		border: 1px solid var(--vscode-panel-border);
-		padding: 8px 12px;
+		border: none;
+		border-bottom: 1px solid var(--vscode-panel-border);
+		padding: 4px 8px;
 		text-align: left;
-		word-wrap: break-word;
-		overflow-wrap: break-word;
+		vertical-align: top;
+		min-width: 4em;
 	}
 
+	td code .code-word {
+		white-space: nowrap;
+	}
+
+	/* 見出しは折り返さない。「時間」のような短い見出しが 1 文字ずつに割れていた。 */
 	th {
-		background-color: var(--vscode-editor-background);
 		font-weight: 600;
 		color: var(--vscode-foreground);
-	}
-
-	tr:nth-child(even) {
-		background-color: var(--vscode-editor-inactiveSelectionBackground);
-	}
-
-	tr:hover {
-		background-color: var(--vscode-list-hoverBackground);
+		white-space: nowrap;
+		border-bottom-color: var(--vscode-descriptionForeground);
 	}
 `
+
+/**
+ * インラインコードを空白で区切り、語ごとに `code-word` の span で包む。表の中では語の
+ * 途中で折り返さないようにする（CSS の `td code .code-word`）。CSS だけでは「空白でだけ
+ * 折り返す」と指定できず、`pnpm ci:local --strict` が `--` と `strict` に割れていた。
+ */
+export function splitCodeWords(text: string): React.ReactNode[] {
+	return text.split(/(\s+)/).map((part, index) =>
+		/\s/.test(part) || part === "" ? (
+			part
+		) : (
+			<span key={index} className="code-word">
+				{part}
+			</span>
+		),
+	)
+}
 
 /**
  * Renderers for the markdown elements the chat needs to treat specially. They never depend on
@@ -297,7 +316,7 @@ export const markdownComponents = {
 		// This handles inline code
 		return (
 			<code className={className} {...props}>
-				{children}
+				{typeof children === "string" ? splitCodeWords(children) : children}
 			</code>
 		)
 	},

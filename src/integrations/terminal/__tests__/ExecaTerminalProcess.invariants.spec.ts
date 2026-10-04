@@ -4,12 +4,12 @@
 // ここで固定する不変条件（事故が起きる側の経路）:
 //   - abort / aborted で subprocess と PID・子プロセスが確実に kill され、放置されない
 //   - kill が失敗しても（既に死んでいる等）握りつぶして先へ進む
-//   - PID は「シェルの PID」から「実コマンドの PID」へ更新される
+//   - PID はシェルの PID のまま。子を探すために外部のコマンド（ps-tree → wmic）を起動しない
 //   - ストリームが Uint8Array を返しても文字列化して壊れない
 //   - 実行エラー（ExecaError / それ以外）が shell_execution_complete に必ず載る
 //   - 破棄参照（WeakRef 切れ）は例外で気付ける
 //
-// **本物のプロセスは絶対に起動しない**: execa / ps-tree はモックし、process.kill は spy で
+// **本物のプロセスは絶対に起動しない**: execa / killDescendants はモックし、process.kill は spy で
 // 潰して実シグナルを一切飛ばさない。
 
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest"
@@ -41,21 +41,9 @@ vi.mock("execa", () => {
 	return { execa, ExecaError: execaState.ExecaError }
 })
 
-// ps-tree: 返す子プロセス一覧とエラーをテストごとに差し替える。
-const psTreeState = vi.hoisted(() => ({
-	children: [] as Array<{ PID: string }>,
-	err: null as Error | null,
-}))
-
 // killDescendants: 本物は PowerShell / ps を起動するので差し替える。呼ばれた順も記録する。
 const killDescendants = vi.hoisted(() => vi.fn(async (_pid: number) => {}))
 vi.mock("../killDescendants", () => ({ killDescendants }))
-
-vi.mock("ps-tree", () => ({
-	default: vi.fn((_pid: number, cb: (err: Error | null, children: Array<{ PID: string }>) => void) =>
-		cb(psTreeState.err, psTreeState.children),
-	),
-}))
 
 import { ExecaTerminalProcess } from "../ExecaTerminalProcess"
 import type { AgentTerminal } from "../types"
@@ -130,8 +118,6 @@ beforeEach(() => {
 	execaState.build = (_o, _a) => makeSubprocess()
 	execaState.options = []
 	execaState.commands = []
-	psTreeState.children = []
-	psTreeState.err = null
 	// 実シグナルを一切飛ばさない最後の砦。
 	killSpy = vi.spyOn(process, "kill").mockImplementation(() => true)
 })
@@ -168,25 +154,16 @@ describe("ExecaTerminalProcess - ストリーム処理", () => {
 		expect(completed).toHaveBeenCalledWith("バイナリ chunk\n")
 	})
 
-	it("PID はシェルの PID から実コマンドの PID へ更新される", async () => {
+	it("PID はシェルの PID のまま。コマンド本体の PID は探さない", async () => {
+		// 以前は ps-tree で探していた。Windows では wmic を起動し、wmic の無い版では
+		// コマンドのたびに捕まえられない例外（spawn wmic.exe ENOENT）を出していた。
 		execaState.build = () => makeSubprocess({ pid: 5000 })
-		psTreeState.children = [{ PID: "5001" }]
 		const proc = new ExecaTerminalProcess(makeTerminal())
 
 		await proc.run("sleep 1")
-		// pidUpdate は 100ms の setTimeout の中で走るので待つ
 		await new Promise((r) => setTimeout(r, 150))
 
-		expect((proc as unknown as { pid: number }).pid).toBe(5001)
-	})
-
-	it("シェルの PID が取れなければ、コマンドの PID を探さない", async () => {
-		execaState.build = () => makeSubprocess({ pid: 0 })
-		const proc = new ExecaTerminalProcess(makeTerminal())
-
-		await proc.run("echo x")
-
-		expect((proc as unknown as { pidUpdatePromise?: Promise<void> }).pidUpdatePromise).toBeUndefined()
+		expect((proc as unknown as { pid: number }).pid).toBe(5000)
 	})
 
 	it("前回 emit から 500ms たっていなければ、次の行はまとめて後で送る", async () => {
@@ -229,17 +206,6 @@ describe("ExecaTerminalProcess - ストリーム処理", () => {
 
 		expect(line).toHaveBeenCalled()
 		vi.useRealTimers()
-	})
-
-	it("子 PID が数値にならなければシェル PID のまま", async () => {
-		execaState.build = () => makeSubprocess({ pid: 5000 })
-		psTreeState.children = [{ PID: "notanumber" }]
-		const proc = new ExecaTerminalProcess(makeTerminal())
-
-		await proc.run("sleep 1")
-		await new Promise((r) => setTimeout(r, 150))
-
-		expect((proc as unknown as { pid: number }).pid).toBe(5000)
 	})
 })
 
@@ -403,15 +369,14 @@ describe("ExecaTerminalProcess - abort()", () => {
 		const proc = new ExecaTerminalProcess(makeTerminal())
 		const sub = makeSubprocess(config)
 		;(proc as unknown as { subprocess: unknown }).subprocess = sub
-		;(proc as unknown as { pid: number }).pid = 900
-		;(proc as unknown as { shellPid: number }).shellPid = 800
+		;(proc as unknown as { pid: number }).pid = 800
 		return { proc, sub }
 	}
 
 	/** abort は非同期に止める。待つべきものが済むまで回す。 */
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
-	it("**シェルの子孫を先に止め、そのあとシェルと覚えている PID を止める**", async () => {
+	it("**シェルの子孫を先に止め、そのあとシェルを止める**", async () => {
 		const order: string[] = []
 		killDescendants.mockImplementationOnce(async (pid: number) => {
 			order.push(`descendants:${pid}`)
@@ -424,25 +389,10 @@ describe("ExecaTerminalProcess - abort()", () => {
 		await settle()
 
 		// 先にシェルを止めると、POSIX では子孫の親が付け替わって見つけられなくなる。
-		expect(order).toEqual(["descendants:800", "subprocess", "pid:900"])
+		// シェルの PID へ直接 kill は送らない。終わった後に同じ番号が別のプロセスに
+		// 使い回されていると、無関係なプロセスを止めてしまう。
+		expect(order).toEqual(["descendants:800", "subprocess"])
 		expect(kill).toHaveBeenCalledWith("SIGKILL")
-	})
-
-	it("PID を探している途中なら、終わるのを待ってから止める", async () => {
-		const { proc } = primed()
-		let release!: () => void
-		;(proc as unknown as { pidUpdatePromise: Promise<void> }).pidUpdatePromise = new Promise<void>(
-			(resolve) => (release = resolve),
-		)
-
-		proc.abort()
-		await settle()
-		expect(killDescendants).not.toHaveBeenCalled()
-
-		release()
-		await settle()
-		expect(killDescendants).toHaveBeenCalledWith(800)
-		expect(killSpy).toHaveBeenCalledWith(900, "SIGKILL")
 	})
 
 	it.each([
@@ -462,10 +412,10 @@ describe("ExecaTerminalProcess - abort()", () => {
 		warn.mockRestore()
 	})
 
-	it("シェルの PID が無ければ子孫は探さず、覚えているものだけ止める", async () => {
+	it("シェルの PID が無ければ子孫は探さず、シェルだけ止める", async () => {
 		const kill = vi.fn()
 		const { proc } = primed({ kill })
-		;(proc as unknown as { shellPid?: number }).shellPid = undefined
+		;(proc as unknown as { pid?: number }).pid = undefined
 
 		proc.abort()
 		await settle()
@@ -484,21 +434,17 @@ describe("ExecaTerminalProcess - abort()", () => {
 		expect(killSpy).not.toHaveBeenCalled()
 	})
 
-	it("subprocess.kill・保存 PID の kill が投げても警告して続行する", async () => {
+	it("subprocess.kill が投げても警告して続行する", async () => {
 		const kill = vi.fn(() => {
 			throw new Error("subprocess already dead")
 		})
 		const { proc } = primed({ kill })
-		killSpy.mockImplementation(() => {
-			throw new Error("no such process")
-		})
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
 		proc.abort()
 		await settle()
 
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to kill subprocess: subprocess already dead"))
-		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to kill process 900: no such process"))
 		warn.mockRestore()
 	})
 
@@ -507,16 +453,12 @@ describe("ExecaTerminalProcess - abort()", () => {
 			throw "subprocess-string-error"
 		})
 		const { proc } = primed({ kill })
-		killSpy.mockImplementation(() => {
-			throw "process-string-error"
-		})
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
 		proc.abort()
 		await settle()
 
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("subprocess-string-error"))
-		expect(warn).toHaveBeenCalledWith(expect.stringContaining("process-string-error"))
 		warn.mockRestore()
 	})
 })
@@ -557,5 +499,22 @@ describe("ExecaTerminalProcess - その他の制御", () => {
 		;(proc as unknown as { emitRemainingBufferIfListening(): void }).emitRemainingBufferIfListening()
 
 		expect(line).not.toHaveBeenCalled()
+	})
+})
+
+// --- ps-tree を使わない ------------------------------------------------------
+
+describe("ExecaTerminalProcess - 外部のコマンドで子を探さない", () => {
+	it("ps-tree を読み込まず、依存にも持たない", async () => {
+		// ps-tree は Windows で wmic を起動する。wmic の無い Windows 11 では、起動の失敗を
+		// 誰も捕まえず、拡張ホストに例外（spawn wmic.exe ENOENT）を出していた。
+		const fs = await import("fs/promises")
+		const path = await import("path")
+		const root = path.resolve(__dirname, "../../..")
+		const source = await fs.readFile(path.join(root, "integrations/terminal/ExecaTerminalProcess.ts"), "utf8")
+		const manifest = JSON.parse(await fs.readFile(path.join(root, "package.json"), "utf8"))
+
+		expect(source).not.toMatch(/from\s+["']ps-tree["']/)
+		expect(Object.keys({ ...manifest.dependencies, ...manifest.devDependencies })).not.toContain("ps-tree")
 	})
 })

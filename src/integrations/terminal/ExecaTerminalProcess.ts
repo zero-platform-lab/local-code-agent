@@ -1,5 +1,4 @@
 import { execa, ExecaError } from "execa"
-import psTree from "ps-tree"
 import process from "process"
 
 import type { AgentTerminal } from "./types"
@@ -10,11 +9,9 @@ import { killDescendants } from "./killDescendants"
 export class ExecaTerminalProcess extends BaseTerminalProcess {
 	private terminalRef: WeakRef<AgentTerminal>
 	private aborted = false
+	/** execa が起動したシェルの PID。停止ではこの子孫を止める。 */
 	private pid?: number
-	/** execa が起動したシェルの PID。`pid` はコマンドの PID へ置き換わることがあるので別に持つ。 */
-	private shellPid?: number
 	private subprocess?: ReturnType<typeof execa>
-	private pidUpdatePromise?: Promise<void>
 
 	constructor(terminal: AgentTerminal) {
 		super()
@@ -56,27 +53,11 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 				},
 			})`${command}`
 
+			// シェルの PID を持つ。コマンド本体の PID は探さない。以前は `ps-tree` で探していたが、
+			// Windows では `wmic` を起動し、`wmic` の無い版ではコマンドを実行するたびに、
+			// 誰も捕まえられない例外（spawn wmic.exe ENOENT）を拡張ホストに出していた。
+			// 停止はシェルの子孫ごと止めるので、コマンド本体の PID は要らない。
 			this.pid = this.subprocess.pid
-			this.shellPid = this.subprocess.pid
-
-			// When using shell: true, the PID is for the shell, not the actual command
-			// Find the actual command PID after a small delay
-			if (this.pid) {
-				this.pidUpdatePromise = new Promise<void>((resolve) => {
-					setTimeout(() => {
-						psTree(this.pid!, (err, children) => {
-							if (!err && children.length > 0) {
-								// Update PID to the first child (the actual command)
-								const actualPid = parseInt(children[0].PID)
-								if (!isNaN(actualPid)) {
-									this.pid = actualPid
-								}
-							}
-							resolve()
-						})
-					}, 100)
-				})
-			}
 
 			const rawStream = this.subprocess.iterable({ from: "all", preserveNewlines: true })
 
@@ -180,44 +161,28 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 		this.aborted = true
 
 		void (async () => {
-			// コマンドの PID を探している途中なら、終わるのを待つ（`pid` が決まってから止める）。
-			if (this.pidUpdatePromise) {
-				await this.pidUpdatePromise
-			}
-
-			if (this.shellPid) {
+			if (this.pid) {
 				try {
-					await killDescendants(this.shellPid)
+					await killDescendants(this.pid)
 				} catch (error) {
 					console.warn(
-						`[ExecaTerminalProcess#abort] Failed to kill the processes under the shell ${this.shellPid}: ${error instanceof Error ? error.message : String(error)}`,
+						`[ExecaTerminalProcess#abort] Failed to kill the processes under the shell ${this.pid}: ${error instanceof Error ? error.message : String(error)}`,
 					)
 				}
 			}
 
-			this.killShellAndCommand()
+			this.killShell()
 		})()
 	}
 
-	/** シェル（execa の subprocess）と、覚えている PID を止める。既に終わっていれば警告だけ出す。 */
-	private killShellAndCommand() {
+	/** シェル（execa の subprocess）を止める。既に終わっていれば警告だけ出す。 */
+	private killShell() {
 		if (this.subprocess) {
 			try {
 				this.subprocess.kill("SIGKILL")
 			} catch (e) {
 				console.warn(
 					`[ExecaTerminalProcess#abort] Failed to kill subprocess: ${e instanceof Error ? e.message : String(e)}`,
-				)
-			}
-		}
-
-		// Kill the stored PID (which should be the actual command after our update)
-		if (this.pid) {
-			try {
-				process.kill(this.pid, "SIGKILL")
-			} catch (e) {
-				console.warn(
-					`[ExecaTerminalProcess#abort] Failed to kill process ${this.pid}: ${e instanceof Error ? e.message : String(e)}`,
 				)
 			}
 		}

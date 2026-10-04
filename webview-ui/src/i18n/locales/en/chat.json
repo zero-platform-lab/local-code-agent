@@ -342,6 +342,7 @@
 	},
 	"reasoning": {
 		"thinking": "Thinking",
+		"thought": "Thought",
 		"seconds": "{{count}}s"
 	},
 	"followUpSuggest": {

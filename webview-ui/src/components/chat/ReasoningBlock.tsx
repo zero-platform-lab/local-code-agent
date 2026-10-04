@@ -52,8 +52,9 @@ export const ReasoningBlock = ({ content, isStreaming, isLast }: ReasoningBlockP
 				{/* 考えていることは脇役なので、薄い小さな 1 行で示す。 */}
 				<div className="flex items-center gap-1.5 text-sm text-vscode-descriptionForeground">
 					<Lightbulb className="w-3.5" />
-					<span>{t("chat:reasoning.thinking")}</span>
-					{elapsed > 0 && <span>{secondsLabel}</span>}
+					{/* 考え終わったら「考えた」に変える。1 秒に満たないときは秒を出さない（「0秒」と出ていた）。 */}
+					<span>{isLast && isStreaming ? t("chat:reasoning.thinking") : t("chat:reasoning.thought")}</span>
+					{seconds >= 1 && <span>{secondsLabel}</span>}
 				</div>
 				<div className="flex items-center gap-2">
 					<ChevronUp

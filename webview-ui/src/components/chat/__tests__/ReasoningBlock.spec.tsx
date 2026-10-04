@@ -24,7 +24,7 @@ describe("ReasoningBlock", () => {
 
 	it("shows the content when expanded and non-empty", () => {
 		render(<ReasoningBlock content="my reasoning" ts={1} isStreaming={false} isLast={false} />)
-		expect(screen.getByText("chat:reasoning.thinking")).toBeInTheDocument()
+		expect(screen.getByText("chat:reasoning.thought")).toBeInTheDocument()
 		expect(screen.getByTestId("markdown-block")).toHaveTextContent("my reasoning")
 	})
 
@@ -42,7 +42,7 @@ describe("ReasoningBlock", () => {
 	it("does not crash and renders no markdown block when content is missing", () => {
 		// content が undefined でも optional chaining で安全に 0 扱いされる
 		render(<ReasoningBlock content={undefined as any} ts={1} isStreaming={false} isLast={false} />)
-		expect(screen.getByText("chat:reasoning.thinking")).toBeInTheDocument()
+		expect(screen.getByText("chat:reasoning.thought")).toBeInTheDocument()
 		expect(screen.queryByTestId("markdown-block")).not.toBeInTheDocument()
 	})
 
@@ -57,6 +57,44 @@ describe("ReasoningBlock", () => {
 		// もう一度クリックで再展開
 		fireEvent.click(header)
 		expect(screen.getByTestId("markdown-block")).toBeInTheDocument()
+	})
+
+	it("考えている間は「考え中」、終わったら「思考」に変わり、1 秒未満では秒を出さない", () => {
+		vi.useFakeTimers()
+		try {
+			const { rerender } = render(<ReasoningBlock content="x" ts={1} isStreaming={true} isLast={true} />)
+			expect(screen.getByText("chat:reasoning.thinking")).toBeInTheDocument()
+
+			// 1 秒未満: 「0秒」と出していたのをやめる
+			act(() => {
+				vi.advanceTimersByTime(999)
+			})
+			expect(screen.queryByText(/chat:reasoning\.seconds/)).not.toBeInTheDocument()
+
+			act(() => {
+				vi.advanceTimersByTime(1)
+			})
+			expect(screen.getByText("chat:reasoning.seconds:1")).toBeInTheDocument()
+
+			// 考え終わったら見出しが変わり、かかった秒は残る
+			rerender(<ReasoningBlock content="x" ts={1} isStreaming={false} isLast={true} />)
+			expect(screen.getByText("chat:reasoning.thought")).toBeInTheDocument()
+			expect(screen.queryByText("chat:reasoning.thinking")).not.toBeInTheDocument()
+			expect(screen.getByText("chat:reasoning.seconds:1")).toBeInTheDocument()
+		} finally {
+			vi.useRealTimers()
+		}
+	})
+
+	it("始まってから 1 秒に満たない間は、秒を出さない（実機で「0秒」と出ていた）", () => {
+		// 実機では、描いてから最初に時間を測るまでに数ミリ秒が過ぎる。その状態を作る。
+		const now = vi.spyOn(Date, "now").mockReturnValueOnce(1_000).mockReturnValue(1_500)
+		try {
+			render(<ReasoningBlock content="x" ts={1} isStreaming={true} isLast={true} />)
+			expect(screen.queryByText(/chat:reasoning\.seconds/)).not.toBeInTheDocument()
+		} finally {
+			now.mockRestore()
+		}
 	})
 
 	it("ticks the elapsed timer while streaming as the last block", () => {

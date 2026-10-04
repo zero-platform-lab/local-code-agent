@@ -216,3 +216,30 @@ describe("messagesToRemember", () => {
 		expect(messagesToRemember([])).toEqual([])
 	})
 })
+
+describe("selectVisibleMessages — APIリクエストの行", () => {
+	const req = (info: Record<string, unknown> | string) =>
+		say("api_req_started", { text: typeof info === "string" ? info : JSON.stringify(info) })
+
+	it.each([
+		["進行中（cost が無い）", { request: "x" }],
+		["途中で失敗した", { request: "x", cost: 0, streamingFailedMessage: "boom" }],
+		["止めた", { request: "x", cost: 0, cancelReason: "user_cancelled" }],
+		["本文が JSON でない", "not json"],
+	])("%s 要求は出す", (_label, info) => {
+		expect(selectVisibleMessages([req(info)], fresh)).toHaveLength(1)
+	})
+
+	it("正常に終わった要求は、費用が 0 でも隠す", () => {
+		expect(selectVisibleMessages([req({ request: "x", cost: 0 })], fresh)).toHaveLength(0)
+		expect(selectVisibleMessages([req({ request: "x", cost: 0.12 })], fresh)).toHaveLength(0)
+	})
+
+	it("進行中に一度出した行も、終わったら消える", () => {
+		const message = req({ request: "x" })
+		expect(selectVisibleMessages([message], allSeen)).toHaveLength(1)
+
+		message.text = JSON.stringify({ request: "x", cost: 0 })
+		expect(selectVisibleMessages([message], allSeen)).toHaveLength(0)
+	})
+})

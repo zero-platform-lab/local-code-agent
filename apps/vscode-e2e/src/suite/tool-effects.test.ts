@@ -185,7 +185,16 @@ suite("Tool side effects against the fake endpoint", function () {
 		)
 
 		const requests = fake.requests.slice(before)
-		assert.strictEqual(requests.length, 2, "コマンド実行を挟んで 2 往復する")
+		// CI でまれに 3 回になる（原因は未特定。単独でも、CPU を混ませても再現しない）。
+		// 落ちたときに、どのタスクのリクエストかを読めるよう、最初と最後のメッセージを出す。
+		const describeRequests = () =>
+			requests
+				.map(({ messages }, index) => {
+					const excerpt = (message: unknown) => JSON.stringify(message)?.slice(0, 200)
+					return `#${index} messages=${messages.length} first=${excerpt(messages[0])} last=${excerpt(messages.at(-1))}`
+				})
+				.join("\n")
+		assert.strictEqual(requests.length, 2, `コマンド実行を挟んで 2 往復する\n${describeRequests()}`)
 
 		const [, second] = requests
 		assert.ok(second, "2 回目のリクエストが記録されている")

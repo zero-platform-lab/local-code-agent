@@ -145,21 +145,22 @@ const StyledMarkdown = styled.div`
 		}
 	}
 
+	/* 見出しは本文より少し大きい程度に抑える。サイドバーは狭く、大きな見出しは場所を取る。 */
 	h1 {
-		font-size: 1.65em;
-		font-weight: 700;
+		font-size: 1.2em;
+		font-weight: 600;
 		margin: 1.35em 0 0.5em;
 	}
 
 	h2 {
-		font-size: 1.35em;
-		font-weight: 500;
+		font-size: 1.1em;
+		font-weight: 600;
 		margin: 1.35em 0 0.5em;
 	}
 
 	h3 {
-		font-size: 1.2em;
-		font-weight: 500;
+		font-size: 1em;
+		font-weight: 600;
 	}
 
 	/* Table styles for remark-gfm */

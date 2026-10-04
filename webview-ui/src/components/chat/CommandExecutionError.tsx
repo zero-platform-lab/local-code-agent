@@ -16,9 +16,7 @@ export const CommandExecutionError = () => {
 			<div className="flex flex-col gap-2">
 				<div className="flex items-center">
 					<i className="codicon codicon-warning mr-1 text-vscode-editorWarning-foreground" />
-					<span className="text-vscode-editorWarning-foreground font-semibold">
-						{t("chat:shellIntegration.title")}
-					</span>
+					<span className="text-vscode-editorWarning-foreground">{t("chat:shellIntegration.title")}</span>
 				</div>
 				<div>
 					<Trans

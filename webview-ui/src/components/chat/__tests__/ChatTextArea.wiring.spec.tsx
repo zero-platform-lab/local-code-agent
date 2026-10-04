@@ -755,6 +755,35 @@ describe("ChatTextArea wiring", () => {
 			expect(textarea().className).toContain("color-mix")
 		})
 
+		it("tells the user to hold Shift only while dragging without it", () => {
+			renderTextArea({ inputValue: "some text" })
+			expect(screen.queryByRole("status")).not.toBeInTheDocument()
+
+			dispatchDrag("dragover", { shiftKey: false })
+			expect(screen.getByRole("status")).toHaveTextContent("chat:dragFilesImages")
+
+			dispatchDrag("dragover", { shiftKey: true })
+			expect(screen.queryByRole("status")).not.toBeInTheDocument()
+		})
+
+		it("drops the Shift hint when the pointer leaves or the item is dropped", () => {
+			renderTextArea({ inputValue: "" })
+			vi.spyOn(dropZone(), "getBoundingClientRect").mockReturnValue({
+				left: 0,
+				right: 100,
+				top: 0,
+				bottom: 100,
+			} as DOMRect)
+
+			dispatchDrag("dragover", { shiftKey: false })
+			dispatchDrag("dragleave", { clientX: 200, clientY: 50 })
+			expect(screen.queryByRole("status")).not.toBeInTheDocument()
+
+			dispatchDrag("dragover", { shiftKey: false })
+			fireEvent.drop(dropZone(), { dataTransfer: dataTransfer({ text: "   " }) })
+			expect(screen.queryByRole("status")).not.toBeInTheDocument()
+		})
+
 		it("clears the highlight once the pointer leaves", () => {
 			renderTextArea({ inputValue: "" })
 			dispatchDrag("dragover", { shiftKey: true })
@@ -838,10 +867,11 @@ describe("ChatTextArea wiring", () => {
 			expect(screen.getByTestId("thumbnails")).toHaveAttribute("data-count", "1")
 		})
 
-		it("mentions dragging files without images when images are off", () => {
+		it("keeps the always-visible hint to one line without the drag instructions", () => {
 			renderTextArea({ inputValue: "", shouldDisableImages: true })
 
-			expect(screen.getByText(/chat:dragFiles/)).toBeInTheDocument()
+			expect(screen.getByText("chat:addContext")).toBeInTheDocument()
+			expect(screen.queryByText(/chat:dragFiles/)).not.toBeInTheDocument()
 		})
 
 		it("hides the hint once something is typed", () => {

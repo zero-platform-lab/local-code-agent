@@ -195,6 +195,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 		}, [setInputValue, searchRequestId, inputValue])
 
 		const [isDraggingOver, setIsDraggingOver] = useState(false)
+		// Shift を押さずにドラッグしているあいだだけ、押したまま離すよう案内する。
+		const [showShiftHint, setShowShiftHint] = useState(false)
 		const [cursorPosition, setCursorPosition] = useState(0)
 		const textAreaRef = useRef<HTMLTextAreaElement | null>(null)
 		const highlightLayerRef = useRef<HTMLDivElement>(null)
@@ -737,6 +739,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			async (e: React.DragEvent<HTMLDivElement>) => {
 				e.preventDefault()
 				setIsDraggingOver(false)
+				setShowShiftHint(false)
 
 				const textFieldList = e.dataTransfer.getData("text")
 				const textUriList = e.dataTransfer.getData("application/vnd.code.uri-list")
@@ -814,7 +817,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 			],
 		)
 
-		const placeholderBottomText = `\n(${t("chat:addContext")}${shouldDisableImages ? `, ${t("chat:dragFiles")}` : `, ${t("chat:dragFilesImages")}`})`
+		// 常に見える案内は 1 行に留める。Shift でのドラッグは、ドラッグしているときだけ案内する。
+		const placeholderBottomText = t("chat:addContext")
 
 		// Common mode selector handler
 		const handleModeChange = useCallback(
@@ -849,10 +853,12 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							// Only allowed to drop images/files on shift key pressed.
 							if (!e.shiftKey) {
 								setIsDraggingOver(false)
+								setShowShiftHint(true)
 								return
 							}
 
 							e.preventDefault()
+							setShowShiftHint(false)
 							setIsDraggingOver(true)
 							e.dataTransfer.dropEffect = "copy"
 						}}
@@ -867,8 +873,16 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 								e.clientY >= rect.bottom
 							) {
 								setIsDraggingOver(false)
+								setShowShiftHint(false)
 							}
 						}}>
+						{showShiftHint && (
+							<div
+								role="status"
+								className="absolute top-1 left-2 right-9 z-40 pointer-events-none px-2 py-1 text-xs rounded-md border border-vscode-focusBorder bg-vscode-input-background text-vscode-foreground">
+								{t("chat:dragFilesImages")}
+							</div>
+						)}
 						{showContextMenu && (
 							<div
 								ref={contextMenuContainerRef}

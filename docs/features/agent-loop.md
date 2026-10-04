@@ -76,6 +76,12 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
   終わらなければシェルの子孫のプロセスを強制終了する（`killDescendants`）。さらに
   3 秒たっても終わらなければ、待つのをやめる。Ctrl+C を無視するコマンド（`less`、
   SIGINT を捕まえるプログラム）があるためである。シェル自身は止めない。
+- **シェル統合を使わない経路（既定）では、シェルの子孫を止めてからシェルを止める。**
+  コマンドは execa がシェル（Windows では `cmd.exe /c`）の子として起動する。子孫の探し方は
+  `killDescendants` を使い、`ps-tree` は使わない。`ps-tree` は Windows で `wmic` に頼り、
+  `wmic` の無い Windows 11 では子を見つけられず、シェルだけが止まってコマンドが残っていた。
+  子孫を先に止めるのは、シェルを先に止めると POSIX では子孫の親が付け替わり、見つけられなく
+  なるためである（`ExecaTerminalProcess.abort`）。
 - **LLM への HTTP の接続を切る。** 停止の信号を `createMessage` のメタデータで
   プロバイダへ渡し、SDK の要求に付ける。待つのをやめるだけでは、接続が残り、
   サーバーは生成を続ける。
@@ -114,24 +120,25 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
 
 ## 確かめ方
 
-| 何を                                 | どこで                                                              |
-| ------------------------------------ | ------------------------------------------------------------------- |
-| 反復が完了で終わること               | `apps/vscode-e2e/src/suite/round-trip.test.ts`                      |
-| ツールの副作用が会話へ戻ること       | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                    |
-| 失敗したときの振る舞い               | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                   |
-| 応答の来ない接続先で終わること       | `src/api/providers/__tests__/openaiHang.integration.spec.ts`        |
-| 上限 0 で即座に失敗しないこと        | `src/api/providers/__tests__/openai-timeout.spec.ts`                |
-| 再試行の間隔が伸びること             | `src/core/task/__tests__/ApiRequestTimingController.spec.ts`        |
-| 連続した失敗の上限                   | `src/core/task/__tests__/checkMistakeLimit.spec.ts`                 |
-| 人の応答で繰り返しを数え直すこと     | `src/core/task/__tests__/ask-queued-message-drain.spec.ts`          |
-| 人の応答の経路の数                   | `src/core/task/__tests__/userAskResponse.invariants.spec.ts`        |
-| 実行中のコマンドを止めること         | `apps/vscode-e2e/src/suite/cancellation.test.ts`                    |
-| 停止で HTTP の接続が切れること       | `src/api/providers/__tests__/openaiStop.integration.spec.ts`        |
-| シェルの子孫だけを止めること         | `src/integrations/terminal/__tests__/killDescendants.spec.ts`       |
-| 停止で ripgrep が止まること          | `src/services/ripgrep/__tests__/index.stop.spec.ts`                 |
-| 停止で MCP へ取り消しが届くこと      | `src/services/mcp/__tests__/mcpClientQueries.stop.spec.ts`          |
-| 停止で承認待ちが終わること           | `src/core/task/__tests__/awaitAskResponseAndFinalize.abort.spec.ts` |
-| ツールの実行中に停止ボタンを出すこと | `webview-ui/src/components/chat/__tests__/ChatView.wiring.spec.tsx` |
+| 何を                                       | どこで                                                                        |
+| ------------------------------------------ | ----------------------------------------------------------------------------- |
+| 反復が完了で終わること                     | `apps/vscode-e2e/src/suite/round-trip.test.ts`                                |
+| ツールの副作用が会話へ戻ること             | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                              |
+| 失敗したときの振る舞い                     | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                             |
+| 応答の来ない接続先で終わること             | `src/api/providers/__tests__/openaiHang.integration.spec.ts`                  |
+| 上限 0 で即座に失敗しないこと              | `src/api/providers/__tests__/openai-timeout.spec.ts`                          |
+| 再試行の間隔が伸びること                   | `src/core/task/__tests__/ApiRequestTimingController.spec.ts`                  |
+| 連続した失敗の上限                         | `src/core/task/__tests__/checkMistakeLimit.spec.ts`                           |
+| 人の応答で繰り返しを数え直すこと           | `src/core/task/__tests__/ask-queued-message-drain.spec.ts`                    |
+| 人の応答の経路の数                         | `src/core/task/__tests__/userAskResponse.invariants.spec.ts`                  |
+| 実行中のコマンドを止めること               | `apps/vscode-e2e/src/suite/cancellation.test.ts`                              |
+| 停止で HTTP の接続が切れること             | `src/api/providers/__tests__/openaiStop.integration.spec.ts`                  |
+| シェルの子孫だけを止めること               | `src/integrations/terminal/__tests__/killDescendants.spec.ts`                 |
+| 既定の経路で子孫からシェルの順に止めること | `src/integrations/terminal/__tests__/ExecaTerminalProcess.invariants.spec.ts` |
+| 停止で ripgrep が止まること                | `src/services/ripgrep/__tests__/index.stop.spec.ts`                           |
+| 停止で MCP へ取り消しが届くこと            | `src/services/mcp/__tests__/mcpClientQueries.stop.spec.ts`                    |
+| 停止で承認待ちが終わること                 | `src/core/task/__tests__/awaitAskResponseAndFinalize.abort.spec.ts`           |
+| ツールの実行中に停止ボタンを出すこと       | `webview-ui/src/components/chat/__tests__/ChatView.wiring.spec.tsx`           |
 
 ## できていないこと
 

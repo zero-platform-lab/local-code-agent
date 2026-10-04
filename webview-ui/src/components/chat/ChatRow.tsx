@@ -57,7 +57,6 @@ import {
 	Eye,
 	FileDiff,
 	ListTree,
-	User,
 	Edit,
 	Trash2,
 	MessageCircleQuestionMark,
@@ -65,7 +64,6 @@ import {
 	FileCode2,
 	FolderTree,
 	TerminalSquare,
-	MessageCircle,
 	Repeat2,
 	Split,
 	ArrowRight,
@@ -1082,14 +1080,13 @@ export const ChatRowContent = ({
 					return null // we should never see this message type
 				case "text":
 					return (
-						<div className="group">
-							<div style={headerStyle}>
-								<MessageCircle className="w-4 shrink-0" aria-label="Speech bubble icon" />
-								<span style={{ fontWeight: "bold" }}>{t("chat:text.rooSaid")}</span>
-								<div style={{ flexGrow: 1 }} />
-								<OpenMarkdownPreviewButton markdown={message.text} />
-							</div>
-							<div className="pl-6">
+						<div className="group relative">
+							{/* No "Agent said" header: the reply reads as plain text, like other chat panels. */}
+							<OpenMarkdownPreviewButton
+								markdown={message.text}
+								className="absolute top-0 right-0 z-10"
+							/>
+							<div>
 								<Markdown markdown={message.text} partial={message.partial} />
 								{message.images && message.images.length > 0 && (
 									<div style={{ marginTop: "10px" }}>
@@ -1104,16 +1101,12 @@ export const ChatRowContent = ({
 				case "user_feedback":
 					return (
 						<div className="group">
-							<div style={headerStyle}>
-								<User className="w-4 shrink-0" aria-label="User icon" />
-								<span style={{ fontWeight: "bold" }}>{t("chat:feedback.youSaid")}</span>
-							</div>
 							<div
 								className={cn(
-									"ml-6 border rounded-sm overflow-hidden whitespace-pre-wrap",
+									"border rounded-sm overflow-hidden whitespace-pre-wrap",
 									isEditing
 										? "bg-vscode-editor-background text-vscode-editor-foreground"
-										: "cursor-text p-1 bg-vscode-editor-foreground/70 text-vscode-editor-background",
+										: "cursor-text p-1 bg-vscode-input-background text-vscode-input-foreground border-vscode-input-border",
 								)}>
 								{isEditing ? (
 									<div className="flex flex-col gap-2">

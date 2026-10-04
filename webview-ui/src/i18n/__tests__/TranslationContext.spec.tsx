@@ -4,9 +4,11 @@ import { loadTranslations } from "../setup"
 
 import TranslationProvider, { useAppTranslation } from "../TranslationContext"
 
+let mockLanguage: string | undefined = "en"
+
 vi.mock("@/context/ExtensionStateContext", () => ({
 	useExtensionState: () => ({
-		language: "en",
+		language: mockLanguage,
 	}),
 }))
 
@@ -108,5 +110,37 @@ describe("TranslationContext", () => {
 		const { getByTestId } = render(<TestComponent />)
 
 		expect(getByTestId("translation-test")).toHaveTextContent("settings.autoApprove.title")
+	})
+
+	describe("document language", () => {
+		afterEach(() => {
+			mockLanguage = "en"
+			document.documentElement.lang = "en"
+		})
+
+		it("sets the html lang to the UI language so CJK text gets a matching fallback font", () => {
+			mockLanguage = "ja"
+
+			render(
+				<TranslationProvider>
+					<TestComponent />
+				</TranslationProvider>,
+			)
+
+			expect(document.documentElement.lang).toBe("ja")
+		})
+
+		it("keeps the html lang when the language is not known yet", () => {
+			document.documentElement.lang = "en"
+			mockLanguage = undefined
+
+			render(
+				<TranslationProvider>
+					<TestComponent />
+				</TranslationProvider>,
+			)
+
+			expect(document.documentElement.lang).toBe("en")
+		})
 	})
 })

@@ -1,6 +1,11 @@
 // npx vitest run core/tools/__tests__/readFileContent.spec.ts
 
 import { DEFAULT_LINE_LIMIT } from "../../prompts/tools/native-tools/read_file"
+
+// 範囲の説明は画面に出すので翻訳を通す。どのキーにどの値を渡したかを見えるようにする。
+vi.mock("../../../i18n", () => ({
+	t: (key: string, options?: Record<string, unknown>) => `${key} ${JSON.stringify(options)}`,
+}))
 import {
 	describeLineSnippet,
 	EMPTY_FILE_NOTICE,
@@ -122,21 +127,23 @@ describe("resolveStartLine", () => {
 
 describe("describeLineSnippet", () => {
 	it("shows the default line cap even when the caller did not set one", () => {
-		expect(describeLineSnippet({ path: "x" })).toBe(`(up to ${DEFAULT_LINE_LIMIT} lines)`)
+		expect(describeLineSnippet({ path: "x" })).toBe(`tools:readFile.maxLines {"max":${DEFAULT_LINE_LIMIT}}`)
 	})
 
 	it("shows an explicit cap", () => {
-		expect(describeLineSnippet({ path: "x", limit: 50 })).toBe("(up to 50 lines)")
+		expect(describeLineSnippet({ path: "x", limit: 50 })).toBe('tools:readFile.maxLines {"max":50}')
 	})
 
 	it("shows the range when starting past line 1", () => {
-		expect(describeLineSnippet({ path: "x", offset: 10, limit: 5 })).toBe("(lines 10-14)")
+		expect(describeLineSnippet({ path: "x", offset: 10, limit: 5 })).toBe(
+			'tools:readFile.linesRange {"start":10,"end":14}',
+		)
 	})
 
 	it("describes indentation mode with its effective anchor", () => {
-		expect(describeLineSnippet({ path: "x", mode: "indentation" })).toBe("(indentation mode at line 1)")
+		expect(describeLineSnippet({ path: "x", mode: "indentation" })).toBe('tools:readFile.indentationAt {"line":1}')
 		expect(describeLineSnippet({ path: "x", mode: "indentation", anchor_line: 12 })).toBe(
-			"(indentation mode at line 12)",
+			'tools:readFile.indentationAt {"line":12}',
 		)
 	})
 })

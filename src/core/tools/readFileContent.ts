@@ -2,6 +2,7 @@ import type { LineRange, ReadFileMode } from "@openai-agent/types"
 
 import { readWithIndentation, readWithSlice } from "../../integrations/misc/indentation-reader"
 import { DEFAULT_LINE_LIMIT } from "../prompts/tools/native-tools/read_file"
+import { t } from "../../i18n"
 
 /**
  * `ReadFileTool` の中で「ファイルの中身をどう切り出して、どう見せるか」を決めていた部分。
@@ -128,21 +129,21 @@ export function resolveStartLine(entry: ReadFileEntry): number | undefined {
 	return offset > 1 ? offset : undefined
 }
 
-/** 承認ダイアログに出す「どの範囲を読むか」の説明。 */
+/** 承認ダイアログに出す「どの範囲を読むか」の説明。画面に出すので、利用者の言語で返す。 */
 export function describeLineSnippet(entry: ReadFileEntry): string {
 	if (entry.mode === "indentation") {
-		return `(indentation mode at line ${effectiveAnchorLine(entry)})`
+		return t("tools:readFile.indentationAt", { line: effectiveAnchorLine(entry) })
 	}
 
 	const limit = entry.limit ?? DEFAULT_LINE_LIMIT
 	const offset1 = entry.offset ?? 1
 
 	if (offset1 > 1) {
-		return `(lines ${offset1}-${offset1 + limit - 1})`
+		return t("tools:readFile.linesRange", { start: offset1, end: offset1 + limit - 1 })
 	}
 
 	// 既定値でも行数上限は必ず見せる（ユーザーが全文だと誤解しないように）。
-	return `(up to ${limit} lines)`
+	return t("tools:readFile.maxLines", { max: limit })
 }
 
 /**

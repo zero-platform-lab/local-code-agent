@@ -74,7 +74,6 @@ function nullDefaultModule() {
 
 vi.mock("../common/VersionIndicator", nullDefaultModule)
 vi.mock("../history/HistoryPreview", nullDefaultModule)
-vi.mock("@src/components/welcome/AgentHero", nullDefaultModule)
 vi.mock("@src/components/welcome/AgentTips", nullDefaultModule)
 vi.mock("./ProfileViolationWarning", nullDefaultModule)
 vi.mock("../common/DismissibleUpsell", nullDefaultModule)

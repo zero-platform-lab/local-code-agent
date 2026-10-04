@@ -16,6 +16,7 @@ import type { ReadFileParams, ReadFileToolParams, FileEntry, LineRange, ModelInf
 import { isLegacyReadFileParams, type ClineSayTool } from "@openai-agent/types"
 
 import { formatResponse } from "../prompts/responses"
+import { t } from "../../i18n"
 import { RecordSource } from "../context-tracking/FileContextTrackerTypes"
 import { isPathOutsideWorkspace } from "../../utils/pathUtils"
 import { getReadablePath } from "../../utils/path"
@@ -151,6 +152,7 @@ export class ReadFileTool extends BaseTool<"read_file"> {
 
 		const updateFileResult = (filePath: string, updates: Partial<FileResult>) => {
 			const index = fileResults.findIndex((result) => result.path === filePath)
+			/* v8 ignore else -- 到達不能: 呼び出し元はすべて fileResults の要素の path（または fileResults[0] を作った filePath）を渡す。防御は残す */
 			if (index !== -1) {
 				fileResults[index] = { ...fileResults[index], ...updates }
 			}
@@ -631,7 +633,9 @@ export class ReadFileTool extends BaseTool<"read_file"> {
 			const isOutsideWorkspace = isPathOutsideWorkspace(fullPath)
 			let lineSnippet = ""
 			if (entry.lineRanges && entry.lineRanges.length > 0) {
-				const ranges = entry.lineRanges.map((range: LineRange) => `(lines ${range.start}-${range.end})`)
+				const ranges = entry.lineRanges.map((range: LineRange) =>
+					t("tools:readFile.linesRange", { start: range.start, end: range.end }),
+				)
 				lineSnippet = ranges.join(", ")
 			}
 

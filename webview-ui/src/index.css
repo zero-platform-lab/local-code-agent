@@ -24,6 +24,9 @@
 
 @theme {
 	--font-display: var(--vscode-font-family);
+	/* Follow VS Code's fonts instead of Tailwind's defaults so the body and the input box share one font. */
+	--font-sans: var(--vscode-font-family), system-ui, sans-serif;
+	--font-mono: var(--vscode-editor-font-family), ui-monospace, monospace;
 
 	--text-xs: calc(var(--vscode-font-size) * 0.85);
 	--text-sm: calc(var(--vscode-font-size) * 0.9);
@@ -57,6 +60,9 @@
 	--radius-lg: var(--radius);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-sm: calc(var(--radius) - 4px);
+	/* Tailwind's xl/2xl (12px/16px) look far rounder than the rest of VS Code; keep them close to --radius. */
+	--radius-xl: var(--radius);
+	--radius-2xl: calc(var(--radius) + 2px);
 
 	/**
 	 * Allow VSCode colors to be used with Tailwind.
@@ -176,7 +182,7 @@
 		--chart-3: var(--vscode-charts-yellow);
 		--chart-4: var(--vscode-charts-orange);
 		--chart-5: var(--vscode-charts-green);
-		--radius: 0.5rem;
+		--radius: 6px;
 	}
 
 	/* Higher specififty than VSCode's theme and root. */

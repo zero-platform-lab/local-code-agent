@@ -195,7 +195,7 @@ export const CreateWorktreeModal = ({
 							value={branchName}
 							onChange={(e) => setBranchName(e.target.value)}
 							placeholder={defaults?.suggestedBranch || "worktree/feature-name"}
-							className="rounded-full"
+							className="rounded-md"
 						/>
 					</div>
 
@@ -207,7 +207,7 @@ export const CreateWorktreeModal = ({
 							value={worktreePath}
 							onChange={(e) => setWorktreePath(e.target.value)}
 							placeholder={defaults?.suggestedPath || "/path/to/worktree"}
-							className="rounded-full flex-1 pr-9"
+							className="rounded-md flex-1 pr-9"
 						/>
 						<FolderSearch
 							className="size-4 shrink-0 absolute right-3 cursor-pointer hover:opacity-75 transition-opacity"

@@ -107,13 +107,6 @@ vi.mock("../QueuedMessages", () => ({
 	},
 }))
 
-// Mock AgentHero component
-vi.mock("@src/components/welcome/AgentHero", () => ({
-	default: function MockAgentHero() {
-		return <div data-testid="roo-hero">Hero content</div>
-	},
-}))
-
 // Mock i18n
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({
@@ -478,7 +471,6 @@ describe("ChatView - Welcome Content Display Tests", () => {
 		await waitFor(() => {
 			expect(queryByTestId("dismissible-upsell")).not.toBeInTheDocument()
 			expect(queryByTestId("roo-tips")).not.toBeInTheDocument()
-			expect(queryByTestId("roo-hero")).toBeInTheDocument()
 		})
 	})
 
@@ -505,7 +497,6 @@ describe("ChatView - Welcome Content Display Tests", () => {
 		await waitFor(() => {
 			expect(queryByTestId("dismissible-upsell")).not.toBeInTheDocument()
 			expect(queryByTestId("roo-tips")).not.toBeInTheDocument()
-			expect(queryByTestId("roo-hero")).not.toBeInTheDocument()
 		})
 	})
 })

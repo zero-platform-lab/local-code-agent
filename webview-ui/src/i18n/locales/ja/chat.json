@@ -68,7 +68,7 @@
 		"tooltip": "このアクションを承認"
 	},
 	"runCommand": {
-		"title": "コマンド",
+		"title": "実行",
 		"tooltip": "このコマンドを実行"
 	},
 	"proceedWhileRunning": {
@@ -80,12 +80,12 @@
 		"tooltip": "現在のコマンドを強制終了します"
 	},
 	"resumeTask": {
-		"title": "タスクを再開",
+		"title": "続ける",
 		"tooltip": "現在のタスクを続行"
 	},
 	"terminate": {
-		"title": "終了",
-		"tooltip": "現在のタスクを終了"
+		"title": "新しいタスク",
+		"tooltip": "新しいタスクを始める"
 	},
 	"stop": {
 		"title": "停止",
@@ -185,39 +185,39 @@
 		"current": "現在"
 	},
 	"instructions": {
-		"wantsToFetch": "Agentは現在のタスクを支援するための詳細な指示を取得したい"
+		"wantsToFetch": "詳しい指示を取得"
 	},
 	"fileOperations": {
-		"wantsToRead": "Agentはこのファイルを読みたい",
-		"wantsToReadOutsideWorkspace": "Agentはワークスペース外のこのファイルを読みたい",
-		"didRead": "Agentはこのファイルを読みました",
-		"wantsToEdit": "Agentはこのファイルを編集したい",
-		"wantsToEditOutsideWorkspace": "Agentはワークスペース外のこのファイルを編集したい",
-		"wantsToEditProtected": "Agentは保護された設定ファイルを編集したい",
-		"wantsToCreate": "Agentは新しいファイルを作成したい",
-		"wantsToSearchReplace": "Agentはこのファイルで検索と置換を行う",
-		"didSearchReplace": "Agentはこのファイルで検索と置換を実行しました",
-		"wantsToInsert": "Agentはこのファイルにコンテンツを挿入したい",
-		"wantsToInsertWithLineNumber": "Agentはこのファイルの{{lineNumber}}行目にコンテンツを挿入したい",
-		"wantsToInsertAtEnd": "Agentはこのファイルの末尾にコンテンツを追加したい",
-		"wantsToReadAndXMore": "Agent はこのファイルと他に {{count}} 個のファイルを読み込もうとしています",
-		"wantsToReadMultiple": "Agentは複数のファイルを読み取ろうとしています",
-		"wantsToApplyBatchChanges": "Agentは複数のファイルに変更を適用したい"
+		"wantsToRead": "ファイルを読む",
+		"wantsToReadOutsideWorkspace": "ファイルを読む（ワークスペース外）",
+		"didRead": "ファイルを読みました",
+		"wantsToEdit": "ファイルを編集",
+		"wantsToEditOutsideWorkspace": "ファイルを編集（ワークスペース外）",
+		"wantsToEditProtected": "保護された設定ファイルを編集",
+		"wantsToCreate": "ファイルを作成",
+		"wantsToSearchReplace": "ファイル内を検索して置換",
+		"didSearchReplace": "ファイル内を検索して置換しました",
+		"wantsToInsert": "ファイルに挿入",
+		"wantsToInsertWithLineNumber": "ファイルの {{lineNumber}} 行目に挿入",
+		"wantsToInsertAtEnd": "ファイルの末尾に追加",
+		"wantsToReadAndXMore": "ファイルを読む（ほか {{count}} 件）",
+		"wantsToReadMultiple": "複数のファイルを読む",
+		"wantsToApplyBatchChanges": "複数のファイルを編集"
 	},
 	"directoryOperations": {
-		"wantsToViewTopLevel": "Agentはこのディレクトリのトップレベルファイルを表示したい",
-		"didViewTopLevel": "Agentはこのディレクトリのトップレベルファイルを表示しました",
-		"wantsToViewRecursive": "Agentはこのディレクトリのすべてのファイルを再帰的に表示したい",
-		"didViewRecursive": "Agentはこのディレクトリのすべてのファイルを再帰的に表示しました",
-		"wantsToSearch": "Agentはこのディレクトリで <code>{{regex}}</code> を検索したい",
-		"didSearch": "Agentはこのディレクトリで <code>{{regex}}</code> を検索しました",
-		"wantsToSearchOutsideWorkspace": "Agentはこのディレクトリ（ワークスペース外）で <code>{{regex}}</code> を検索したい",
-		"didSearchOutsideWorkspace": "Agentはこのディレクトリ（ワークスペース外）で <code>{{regex}}</code> を検索しました",
-		"wantsToViewTopLevelOutsideWorkspace": "Agentはこのディレクトリ（ワークスペース外）のトップレベルファイルを表示したい",
-		"didViewTopLevelOutsideWorkspace": "Agentはこのディレクトリ（ワークスペース外）のトップレベルファイルを表示しました",
-		"wantsToViewRecursiveOutsideWorkspace": "Agentはこのディレクトリ（ワークスペース外）のすべてのファイルを再帰的に表示したい",
-		"didViewRecursiveOutsideWorkspace": "Agentはこのディレクトリ（ワークスペース外）のすべてのファイルを再帰的に表示しました",
-		"wantsToViewMultipleDirectories": "Agent は複数のディレクトリを表示したい"
+		"wantsToViewTopLevel": "ディレクトリを一覧",
+		"didViewTopLevel": "ディレクトリを一覧しました",
+		"wantsToViewRecursive": "ディレクトリを再帰的に一覧",
+		"didViewRecursive": "ディレクトリを再帰的に一覧しました",
+		"wantsToSearch": "<code>{{regex}}</code> を検索",
+		"didSearch": "<code>{{regex}}</code> を検索しました",
+		"wantsToSearchOutsideWorkspace": "<code>{{regex}}</code> を検索（ワークスペース外）",
+		"didSearchOutsideWorkspace": "<code>{{regex}}</code> を検索しました（ワークスペース外）",
+		"wantsToViewTopLevelOutsideWorkspace": "ディレクトリを一覧（ワークスペース外）",
+		"didViewTopLevelOutsideWorkspace": "ディレクトリを一覧しました（ワークスペース外）",
+		"wantsToViewRecursiveOutsideWorkspace": "ディレクトリを再帰的に一覧（ワークスペース外）",
+		"didViewRecursiveOutsideWorkspace": "ディレクトリを再帰的に一覧しました（ワークスペース外）",
+		"wantsToViewMultipleDirectories": "複数のディレクトリを一覧"
 	},
 	"commandOutput": "コマンド出力",
 	"commandExecution": {
@@ -238,19 +238,13 @@
 	},
 	"response": "応答",
 	"arguments": "引数",
-	"text": {
-		"rooSaid": "Agentの発言"
-	},
-	"feedback": {
-		"youSaid": "あなたの発言"
-	},
 	"mcp": {
-		"wantsToUseTool": "AgentはMCPサーバー{{serverName}}でツールを使用したい",
-		"wantsToAccessResource": "AgentはMCPサーバー{{serverName}}のリソースにアクセスしたい"
+		"wantsToUseTool": "MCP ツールを使う：{{serverName}}",
+		"wantsToAccessResource": "MCP リソースを読む：{{serverName}}"
 	},
 	"subtasks": {
-		"wantsToCreate": "Agentは<code>{{mode}}</code>モードで新しいサブタスクを作成したい",
-		"wantsToFinish": "Agentはこのサブタスクを終了したい",
+		"wantsToCreate": "サブタスクを作成（<code>{{mode}}</code> モード）",
+		"wantsToFinish": "サブタスクを完了",
 		"newTaskContent": "サブタスク指示",
 		"completionContent": "サブタスク完了",
 		"resultContent": "サブタスク結果",
@@ -259,7 +253,7 @@
 		"goToSubtask": "タスクを表示"
 	},
 	"questions": {
-		"hasQuestion": "Agentは質問があります"
+		"hasQuestion": "質問"
 	},
 	"taskCompleted": "タスク完了",
 	"modelResponseIncomplete": "モデルの応答が不完全",
@@ -318,8 +312,8 @@
 		}
 	},
 	"skill": {
-		"wantsToLoad": "Agentはスキルを読み込もうとしています",
-		"didLoad": "Agentはスキルを読み込みました"
+		"wantsToLoad": "スキルを読み込む",
+		"didLoad": "スキルを読み込みました"
 	},
 	"followUpSuggest": {
 		"copyToInput": "入力欄にコピー（またはShift + クリック）"
@@ -355,11 +349,11 @@
 		}
 	},
 	"webFetch": {
-		"wantsToFetch": "Agent は <code>{{url}}</code> を取得したい"
+		"wantsToFetch": "<code>{{url}}</code> を取得"
 	},
 	"codebaseSearch": {
-		"wantsToSearch": "Agentはコードベースで <code>{{query}}</code> を検索したい",
-		"wantsToSearchWithPath": "Agentは <code>{{path}}</code> 内のコードベースで <code>{{query}}</code> を検索したい",
+		"wantsToSearch": "コードベースで <code>{{query}}</code> を検索",
+		"wantsToSearchWithPath": "<code>{{path}}</code> で <code>{{query}}</code> を検索",
 		"didSearch_one": "1件の結果が見つかりました",
 		"didSearch_other": "{{count}}件の結果が見つかりました",
 		"resultTooltip": "類似度スコア: {{score}} (クリックしてファイルを開く)"
@@ -436,8 +430,8 @@
 		"clickToEdit": "クリックしてメッセージを編集"
 	},
 	"slashCommand": {
-		"wantsToRun": "Agentはスラッシュコマンドを実行したい",
-		"didRun": "Agentはスラッシュコマンドを実行しました"
+		"wantsToRun": "スラッシュコマンドを実行",
+		"didRun": "スラッシュコマンドを実行しました"
 	},
 	"todo": {
 		"partial": "{{total}}件中{{completed}}件のTo-Doが完了",
@@ -456,7 +450,7 @@
 		"openMcpSettings": "MCP 設定を開く"
 	},
 	"readCommandOutput": {
-		"title": "Agentがコマンド出力を読み込みました"
+		"title": "コマンドの出力を読みました"
 	},
 	"secretMode": {
 		"on": "シークレットモード: 入（送る前に機密情報を伏せます）",

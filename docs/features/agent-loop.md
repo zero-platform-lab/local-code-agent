@@ -80,6 +80,8 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
   コマンドは execa がシェル（Windows では `cmd.exe /c`）の子として起動する。子孫の探し方は
   `killDescendants` を使い、`ps-tree` は使わない。`ps-tree` は Windows で `wmic` に頼り、
   `wmic` の無い Windows 11 では子を見つけられず、シェルだけが止まってコマンドが残っていた。
+  `ps-tree` は依存からも外した。コマンド本体の PID を探すのにも使っていたが、`wmic` を
+  起動できずに、コマンドのたびに捕まえられない例外を拡張ホストに出していた。
   子孫を先に止めるのは、シェルを先に止めると POSIX では子孫の親が付け替わり、見つけられなく
   なるためである（`ExecaTerminalProcess.abort`）。
 - **LLM への HTTP の接続を切る。** 停止の信号を `createMessage` のメタデータで

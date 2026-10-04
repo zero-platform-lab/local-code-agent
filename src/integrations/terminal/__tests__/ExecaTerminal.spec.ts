@@ -2,7 +2,7 @@
 //
 // ExecaTerminal は execa で **本物のプロセスを起動する** 層。旧テストは実際に `ls -al`
 // を走らせていたが、この層のテストは「絶対に本物のシェル/プロセスを起動しない」を
-// 不変条件とする。したがって execa / ps-tree は完全にモックし、
+// 不変条件とする。したがって execa は完全にモックし、
 //   - runCommand に渡した文字列がそのまま execa のタグ付きテンプレートに届くこと
 //   - シェル引数（shell / cwd / stdin / env）が全件期待通りであること
 //   - busy を即座に立てること・各コールバックが確実に呼ばれること
@@ -39,10 +39,6 @@ vi.mock("execa", () => {
 	})
 	return { execa, ExecaError: class ExecaError extends Error {} }
 })
-
-vi.mock("ps-tree", () => ({
-	default: vi.fn((_pid: number, cb: (err: Error | null, children: unknown[]) => void) => cb(null, [])),
-}))
 
 import { execa } from "execa"
 import { ExecaTerminal } from "../ExecaTerminal"

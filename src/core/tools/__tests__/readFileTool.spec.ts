@@ -1043,6 +1043,17 @@ describe("ReadFileTool", () => {
 			expect(mockTask.say).toHaveBeenCalledWith("user_feedback", "nope", undefined)
 		})
 
+		it("denies every file on No without emitting feedback when there is none", async () => {
+			const mockTask = createMockTask()
+			mockTask.ask.mockResolvedValue({ response: "noButtonClicked", text: undefined, images: undefined })
+			const { results, update } = makeBatch(["a.txt", "b.txt"])
+
+			await (readFileTool as any).requestApproval(mockTask, results, update)
+
+			expect(results.every((r) => r.status === "denied")).toBe(true)
+			expect(mockTask.say).not.toHaveBeenCalledWith("user_feedback", expect.anything(), expect.anything())
+		})
+
 		it("honours per-file individual permissions", async () => {
 			const mockTask = createMockTask()
 			// メッセージから実際の key を読み取り、1 件承認・1 件拒否で返す。
@@ -1217,6 +1228,24 @@ describe("ReadFileTool", () => {
 			expect(mockTask.stream.didRejectTool).toBe(true)
 			expect(callbacks.pushToolResult).toHaveBeenCalledWith(expect.stringContaining("Denied by user"))
 			expect(mockedFsReadFile).not.toHaveBeenCalled()
+		})
+
+		it("records a denial without feedback and shows the requested ranges in the user's language", async () => {
+			const mockTask = createMockTask()
+			const callbacks = createMockCallbacks()
+			mockTask.ask.mockResolvedValue({ response: "noButtonClicked", text: undefined, images: undefined })
+
+			await readFileTool.execute(
+				legacy([{ path: "a.ts", lineRanges: [{ start: 3, end: 7 }] }]),
+				mockTask as any,
+				callbacks,
+			)
+
+			// 試験環境の t はキーをそのまま返す。範囲の説明が翻訳を通っていることを見る。
+			const message = JSON.parse(mockTask.ask.mock.calls[0][1])
+			expect(message.reason).toBe("readFile.linesRange")
+			expect(mockTask.say).not.toHaveBeenCalledWith("user_feedback", expect.anything(), expect.anything())
+			expect(callbacks.pushToolResult).toHaveBeenCalledWith(expect.stringContaining("Denied by user"))
 		})
 
 		it("forwards approval feedback and reads the whole file when no ranges are given", async () => {

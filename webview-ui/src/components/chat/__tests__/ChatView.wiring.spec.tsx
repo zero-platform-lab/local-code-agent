@@ -177,7 +177,6 @@ vi.mock("../ProfileViolationWarning", () => ({
 vi.mock("../CheckpointWarning", () => ({
 	CheckpointWarning: ({ warning }: any) => <div data-testid="checkpoint-warning">{warning}</div>,
 }))
-vi.mock("@src/components/welcome/AgentHero", () => ({ __esModule: true, default: () => <div data-testid="hero" /> }))
 vi.mock("../../history/HistoryPreview", () => ({
 	__esModule: true,
 	default: () => <div data-testid="history-preview" />,
@@ -244,10 +243,9 @@ describe("ChatView wiring", () => {
 	})
 
 	describe("welcome screen", () => {
-		it("shows the hero and hides the task chrome", () => {
+		it("hides the task chrome and the history preview when there is no history", () => {
 			renderChatView()
 
-			expect(screen.getByTestId("hero")).toBeInTheDocument()
 			expect(screen.queryByTestId("history-preview")).not.toBeInTheDocument()
 			expect(screen.queryByTestId("task-header")).not.toBeInTheDocument()
 			expect(screen.queryByTestId("worktree-selector")).not.toBeInTheDocument()

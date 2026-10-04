@@ -222,45 +222,45 @@
 		}
 	},
 	"skill": {
-		"wantsToLoad": "Agent wants to load a skill",
-		"didLoad": "Agent loaded a skill"
+		"wantsToLoad": "Load skill",
+		"didLoad": "Loaded skill"
 	},
 	"fileOperations": {
-		"wantsToRead": "Agent wants to read this file",
-		"wantsToReadMultiple": "Agent wants to read multiple files",
-		"wantsToReadAndXMore": "Agent wants to read this file and {{count}} more",
-		"wantsToReadOutsideWorkspace": "Agent wants to read this file outside of the workspace",
-		"didRead": "Agent read this file",
-		"wantsToEdit": "Agent wants to edit this file",
-		"wantsToEditOutsideWorkspace": "Agent wants to edit this file outside of the workspace",
-		"wantsToEditProtected": "Agent wants to edit a protected configuration file",
-		"wantsToApplyBatchChanges": "Agent wants to apply changes to multiple files",
-		"wantsToCreate": "Agent wants to create a new file",
-		"wantsToInsert": "Agent wants to insert content into this file",
-		"wantsToInsertWithLineNumber": "Agent wants to insert content into this file at line {{lineNumber}}",
-		"wantsToInsertAtEnd": "Agent wants to append content to the end of this file"
+		"wantsToRead": "Read file",
+		"wantsToReadMultiple": "Read multiple files",
+		"wantsToReadAndXMore": "Read file and {{count}} more",
+		"wantsToReadOutsideWorkspace": "Read file (outside workspace)",
+		"didRead": "Read file",
+		"wantsToEdit": "Edit file",
+		"wantsToEditOutsideWorkspace": "Edit file (outside workspace)",
+		"wantsToEditProtected": "Edit protected configuration file",
+		"wantsToApplyBatchChanges": "Edit multiple files",
+		"wantsToCreate": "Create file",
+		"wantsToInsert": "Insert into file",
+		"wantsToInsertWithLineNumber": "Insert into file at line {{lineNumber}}",
+		"wantsToInsertAtEnd": "Append to file"
 	},
 	"directoryOperations": {
-		"wantsToViewTopLevel": "Agent wants to view the top level files in this directory",
-		"didViewTopLevel": "Agent viewed the top level files in this directory",
-		"wantsToViewTopLevelOutsideWorkspace": "Agent wants to view the top level files in this directory (outside workspace)",
-		"didViewTopLevelOutsideWorkspace": "Agent viewed the top level files in this directory (outside workspace)",
-		"wantsToViewRecursive": "Agent wants to recursively view all files in this directory",
-		"didViewRecursive": "Agent recursively viewed all files in this directory",
-		"wantsToViewRecursiveOutsideWorkspace": "Agent wants to recursively view all files in this directory (outside workspace)",
-		"didViewRecursiveOutsideWorkspace": "Agent recursively viewed all files in this directory (outside workspace)",
-		"wantsToViewMultipleDirectories": "Agent wants to view multiple directories",
-		"wantsToSearch": "Agent wants to search this directory for <code>{{regex}}</code>",
-		"didSearch": "Agent searched this directory for <code>{{regex}}</code>",
-		"wantsToSearchOutsideWorkspace": "Agent wants to search this directory (outside workspace) for <code>{{regex}}</code>",
-		"didSearchOutsideWorkspace": "Agent searched this directory (outside workspace) for <code>{{regex}}</code>"
+		"wantsToViewTopLevel": "List directory",
+		"didViewTopLevel": "Listed directory",
+		"wantsToViewTopLevelOutsideWorkspace": "List directory (outside workspace)",
+		"didViewTopLevelOutsideWorkspace": "Listed directory (outside workspace)",
+		"wantsToViewRecursive": "List directory recursively",
+		"didViewRecursive": "Listed directory recursively",
+		"wantsToViewRecursiveOutsideWorkspace": "List directory recursively (outside workspace)",
+		"didViewRecursiveOutsideWorkspace": "Listed directory recursively (outside workspace)",
+		"wantsToViewMultipleDirectories": "List multiple directories",
+		"wantsToSearch": "Search for <code>{{regex}}</code>",
+		"didSearch": "Searched for <code>{{regex}}</code>",
+		"wantsToSearchOutsideWorkspace": "Search for <code>{{regex}}</code> (outside workspace)",
+		"didSearchOutsideWorkspace": "Searched for <code>{{regex}}</code> (outside workspace)"
 	},
 	"webFetch": {
-		"wantsToFetch": "Agent wants to fetch <code>{{url}}</code>"
+		"wantsToFetch": "Fetch <code>{{url}}</code>"
 	},
 	"codebaseSearch": {
-		"wantsToSearch": "Agent wants to search the codebase for <code>{{query}}</code>",
-		"wantsToSearchWithPath": "Agent wants to search the codebase for <code>{{query}}</code> in <code>{{path}}</code>",
+		"wantsToSearch": "Search codebase for <code>{{query}}</code>",
+		"wantsToSearchWithPath": "Search <code>{{path}}</code> for <code>{{query}}</code>",
 		"didSearch_one": "Found 1 result",
 		"didSearch_other": "Found {{count}} results",
 		"resultTooltip": "Similarity score: {{score}} (click to open file)"
@@ -284,19 +284,13 @@
 	},
 	"response": "Response",
 	"arguments": "Arguments",
-	"text": {
-		"rooSaid": "Agent said"
-	},
-	"feedback": {
-		"youSaid": "You said"
-	},
 	"mcp": {
-		"wantsToUseTool": "Agent wants to use a tool on the {{serverName}} MCP server",
-		"wantsToAccessResource": "Agent wants to access a resource on the {{serverName}} MCP server"
+		"wantsToUseTool": "Use MCP tool: {{serverName}}",
+		"wantsToAccessResource": "Read MCP resource: {{serverName}}"
 	},
 	"subtasks": {
-		"wantsToCreate": "Agent wants to create a new subtask in {{mode}} mode",
-		"wantsToFinish": "Agent wants to mark this as completed",
+		"wantsToCreate": "Create subtask ({{mode}} mode)",
+		"wantsToFinish": "Complete subtask",
 		"newTaskContent": "Subtask Instructions",
 		"resultContent": "Subtask completed",
 		"defaultResult": "Please continue to the next task.",
@@ -304,7 +298,7 @@
 		"goToSubtask": "View task"
 	},
 	"questions": {
-		"hasQuestion": "Agent has a question"
+		"hasQuestion": "Question"
 	},
 	"taskCompleted": "Task Completed",
 	"error": "Error",
@@ -419,8 +413,8 @@
 		}
 	},
 	"slashCommand": {
-		"wantsToRun": "Agent wants to run a slash command",
-		"didRun": "Agent ran a slash command"
+		"wantsToRun": "Run slash command",
+		"didRun": "Ran slash command"
 	},
 	"queuedMessages": {
 		"title": "Queued Messages",
@@ -449,7 +443,7 @@
 		"openMcpSettings": "Open MCP Settings"
 	},
 	"readCommandOutput": {
-		"title": "Agent read command output"
+		"title": "Read command output"
 	},
 	"secretMode": {
 		"on": "Secret mode: on (sensitive information is masked before sending)",

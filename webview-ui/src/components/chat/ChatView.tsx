@@ -21,7 +21,6 @@ import { vscode } from "@src/utils/vscode"
 import { useAppTranslation } from "@src/i18n/TranslationContext"
 import { useExtensionState } from "@src/context/ExtensionStateContext"
 import { useSelectedModel } from "@src/components/ui/hooks/useSelectedModel"
-import AgentHero from "@src/components/welcome/AgentHero"
 import { StandardTooltip, Button } from "@src/components/ui"
 import VersionIndicator from "../common/VersionIndicator"
 import HistoryPreview from "../history/HistoryPreview"
@@ -991,13 +990,10 @@ const ChatViewComponent: React.ForwardRefRenderFunction<ChatViewRef, ChatViewPro
 					)}
 				</>
 			) : (
-				<div className="flex flex-col h-full justify-center p-6 min-h-0 overflow-y-auto gap-4 relative">
-					<div className="flex flex-col items-start gap-2 justify-center h-full min-[400px]:px-6">
+				<div className="flex flex-col h-full justify-start p-6 min-h-0 overflow-y-auto gap-4 relative">
+					<div className="flex flex-col items-start gap-2 justify-start h-full pt-6 min-[400px]:px-6">
 						<VersionIndicator className="absolute top-2 right-3 z-10" />
-						<div className="flex flex-col gap-4 w-full">
-							<AgentHero />
-							{taskHistory.length > 0 && <HistoryPreview />}
-						</div>
+						<div className="flex flex-col gap-4 w-full">{taskHistory.length > 0 && <HistoryPreview />}</div>
 					</div>
 				</div>
 			)}

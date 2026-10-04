@@ -61,8 +61,6 @@ vi.mock("@/components/common/DismissibleUpsell", () => ({
 
 // Mock AgentTips component
 
-// Mock AgentHero component
-
 // Mock i18n
 vi.mock("react-i18next", () => ({
 	useTranslation: () => ({

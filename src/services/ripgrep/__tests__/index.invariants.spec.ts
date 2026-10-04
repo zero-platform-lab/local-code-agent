@@ -126,14 +126,10 @@ function wireFakeRipgrep(): void {
 				},
 			}
 
-			// 購読が終わったあとに出力を流す。
+			// 購読が終わったあとに出力を流す。本物と同じ順にする: 標準出力 → 標準出力が閉じる →
+			// stderr → プロセスが閉じる。stderr を先に流すと、標準出力が閉じた時点で結果を
+			// 決める誤りを見逃す（本物では正規表現の誤りが「Found 0 results.」に化けていた）。
 			setTimeout(() => {
-				for (const chunk of rg.stderr) {
-					for (const cb of stderrHandlers) {
-						cb(Buffer.from(chunk))
-					}
-				}
-
 				for (const line of rg.lines) {
 					if (closed) {
 						break
@@ -149,6 +145,16 @@ function wireFakeRipgrep(): void {
 				}
 
 				rl.close()
+
+				for (const chunk of rg.stderr) {
+					for (const cb of stderrHandlers) {
+						cb(Buffer.from(chunk))
+					}
+				}
+
+				for (const cb of procHandlers.get("close") ?? []) {
+					cb(0)
+				}
 			}, 0)
 
 			return rl
@@ -598,23 +604,32 @@ describe("regexSearchFiles - .agentignore", () => {
 // --- 5. 失敗と打ち切り ---------------------------------------------------------
 
 describe("regexSearchFiles - 失敗と打ち切り", () => {
-	it("stderr に出力があれば結果を捨てて 'No results found' を返す", async () => {
-		rg.stderr = ["rg: /repo/src: No such file or directory\n"]
+	it("stderr に出力があれば結果を捨てて、エラーとして投げる（「見つからない」に化けさせない）", async () => {
+		// 正規表現の誤りなどを「No results found」と返すと、モデルは書き方の誤りに気づけない。
+		rg.stderr = ["rg: regex parse error: unclosed group\n"]
 		rg.lines = [begin("/repo/src/a.ts"), match(1, "hit\n"), end()]
 
-		const result = await regexSearchFiles("/repo", "/repo/src", "x")
-
-		expect(result).toBe("No results found")
+		await expect(regexSearchFiles("/repo", "/repo/src", "x(")).rejects.toThrow(
+			"ripgrep process error: rg: regex parse error: unclosed group",
+		)
 		expect(errorSpy).toHaveBeenCalledWith("Error executing ripgrep:", expect.any(Error))
 	})
 
-	it("プロセスの error イベントでも 'No results found' に落とす", async () => {
+	it("プロセスの error イベントでも、エラーとして投げる", async () => {
 		rg.spawnError = new Error("spawn ENOENT")
 
-		const result = await regexSearchFiles("/repo", "/repo/src", "x")
+		await expect(regexSearchFiles("/repo", "/repo/src", "x")).rejects.toThrow("ripgrep process error: spawn ENOENT")
+		expect(errorSpy).toHaveBeenCalledWith("Error executing ripgrep:", expect.any(Error))
+	})
+
+	it("止めたために失敗したときは、投げずに 'No results found' を返す（タスクごと止まっている）", async () => {
+		rg.spawnError = new Error("The operation was aborted")
+		const stop = new AbortController()
+		stop.abort()
+
+		const result = await regexSearchFiles("/repo", "/repo/src", "x", undefined, undefined, stop.signal)
 
 		expect(result).toBe("No results found")
-		expect(errorSpy).toHaveBeenCalledWith("Error executing ripgrep:", expect.any(Error))
 	})
 
 	it("**出力が上限（1500 行）を超えたら rl を閉じてプロセスを kill する**", async () => {

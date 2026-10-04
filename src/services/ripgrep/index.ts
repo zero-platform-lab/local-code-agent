@@ -199,7 +199,10 @@ async function execRipgrep(bin: string, args: string[], signal?: AbortSignal): P
 		rgProcess.stderr.on("data", (data) => {
 			errorOutput += data.toString()
 		})
-		rl.on("close", () => {
+		// **プロセスが閉じてから結果を決める。** 標準出力が閉じた時点（readline の close）では、
+		// stderr がまだ届いていないことがある。そこで決めると、正規表現の誤りが
+		// 「Found 0 results.」に化けていた。
+		rgProcess.on("close", () => {
 			if (errorOutput) {
 				reject(new Error(`ripgrep process error: ${errorOutput}`))
 			} else {
@@ -241,8 +244,15 @@ export async function regexSearchFiles(
 	try {
 		output = await execRipgrep(rgPath, args, signal)
 	} catch (error) {
+		// 止めたときは、タスクごと止まっている。結果は誰も読まない。
+		if (signal?.aborted) {
+			return "No results found"
+		}
+		// **「見つからない」に化けさせない。** 正規表現の誤り（`foo(` など）を「No results found」と
+		// 返すと、モデルは書き方の誤りに気づけず、無いものと判断して先へ進む。エラーをそのまま
+		// 投げ、ツールの結果としてモデルへ返す（`handleError`）。
 		console.error("Error executing ripgrep:", error)
-		return "No results found"
+		throw error
 	}
 
 	const results: SearchFileResult[] = []

@@ -42,14 +42,19 @@ suite("Cancelling while a tool is running", function () {
 			globalThis.api.once(AgentEventName.TaskAborted, () => resolve(Date.now() - startedAt))
 		})
 
-	const cancelDuringCommand = async (configuration: Record<string, unknown>, label: string) => {
+	/** `wrap` は sleep を包んだ、実際に実行するコマンドを返す。プロセスは sleep で探す。 */
+	const cancelDuringCommand = async (
+		configuration: Record<string, unknown>,
+		label: string,
+		wrap: (sleep: string) => string = (sleep) => sleep,
+	) => {
 		const fake = globalThis.fakeOpenAiServer
 		assert.ok(fake, "フェイクサーバが必要（OPENAI_BASE_URL を設定した実行では対象外）")
 
 		const command = uniqueSleep()
 		fake.clearQueue()
 		fake.enqueue(
-			{ kind: "tool", name: "execute_command", arguments: { command, cwd: null, timeout: null } },
+			{ kind: "tool", name: "execute_command", arguments: { command: wrap(command), cwd: null, timeout: null } },
 			// 止まらなければ、コマンドの後でこれを受け取って完了してしまう。
 			{ kind: "tool", name: "attempt_completion", arguments: { result: "SHOULD-NOT-COMPLETE" } },
 		)
@@ -107,6 +112,23 @@ suite("Cancelling while a tool is running", function () {
 				terminalShellIntegrationDisabled: false,
 			},
 			"auto/vscode-terminal",
+		)
+	})
+
+	test("VS Code のターミナルで、Ctrl+C を無視するコマンドを止める", async () => {
+		// 停止は Ctrl+C を送るだけだったため、SIGINT を無視するコマンドは動き続け、
+		// ツールも終わりを待ち続けていた。
+		await cancelDuringCommand(
+			{
+				mode: "code",
+				autonomyMode: "auto",
+				autoApprovalEnabled: true,
+				alwaysAllowExecute: true,
+				allowedCommands: ["bash"],
+				terminalShellIntegrationDisabled: false,
+			},
+			"auto/vscode-terminal/ignores-sigint",
+			(sleep) => `bash -c "trap '' INT; ${sleep}"`,
 		)
 	})
 

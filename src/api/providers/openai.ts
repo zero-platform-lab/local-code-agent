@@ -250,13 +250,22 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 	 * タイマーを張るので、streaming の各チャンク待ち（`iterator.next()`）に使えば
 	 * **チャンク間の無音**にも効く。`requestTimeoutMs` が undefined（設定 0 = 無制限）の
 	 * ときは素通し。`clear()` で保留中タイマーを片付ける。
+	 *
+	 * `stop` は利用者の停止の信号である。中断されたら同じ controller を abort し、
+	 * HTTP の接続を切る。
 	 */
-	protected createRequestWatchdog(): {
+	protected createRequestWatchdog(stop?: AbortSignal): {
 		signal: AbortSignal
 		race: <T>(p: Promise<T>) => Promise<T>
 		clear: () => void
 	} {
 		const controller = new AbortController()
+		const onStop = () => controller.abort()
+		if (stop?.aborted) {
+			controller.abort()
+		} else {
+			stop?.addEventListener("abort", onStop, { once: true })
+		}
 		const ms = this.requestTimeoutMs
 		const timers = new Set<ReturnType<typeof setTimeout>>()
 		const race = <T>(p: Promise<T>): Promise<T> => {
@@ -293,6 +302,7 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 			clear: () => {
 				for (const t of timers) clearTimeout(t)
 				timers.clear()
+				stop?.removeEventListener("abort", onStop)
 			},
 		}
 	}
@@ -337,7 +347,7 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 
 			// ハング防止のウォッチドッグ。create（初回応答待ち）と各チャンク待ちを race で包み、
 			// 応答が来ない／チャンク間で黙り込むケースを確実にタイムアウトさせる。
-			const watchdog = this.createRequestWatchdog()
+			const watchdog = this.createRequestWatchdog(metadata?.signal)
 			try {
 				const stream = await watchdog.race(
 					this.client.chat.completions.create(requestOptions, {
@@ -408,7 +418,7 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 			this.addMaxTokensIfNeeded(requestOptions, modelInfo)
 
 			// ハング防止のウォッチドッグ（非ストリーミングは応答一括なので create を race で包む）。
-			const watchdog = this.createRequestWatchdog()
+			const watchdog = this.createRequestWatchdog(metadata?.signal)
 			let response
 			try {
 				response = await watchdog.race(
@@ -538,10 +548,10 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 
 			let stream
 			try {
-				stream = await this.client.chat.completions.create(
-					requestOptions,
-					methodIsAzureAiInference ? { path: OPENAI_AZURE_AI_INFERENCE_PATH } : {},
-				)
+				stream = await this.client.chat.completions.create(requestOptions, {
+					...(methodIsAzureAiInference ? { path: OPENAI_AZURE_AI_INFERENCE_PATH } : {}),
+					signal: metadata?.signal,
+				})
 			} catch (error) {
 				throw attachSentRequest(handleOpenAIError(error, this.providerName), requestOptions)
 			}
@@ -572,10 +582,10 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 
 			let response
 			try {
-				response = await this.client.chat.completions.create(
-					requestOptions,
-					methodIsAzureAiInference ? { path: OPENAI_AZURE_AI_INFERENCE_PATH } : {},
-				)
+				response = await this.client.chat.completions.create(requestOptions, {
+					...(methodIsAzureAiInference ? { path: OPENAI_AZURE_AI_INFERENCE_PATH } : {}),
+					signal: metadata?.signal,
+				})
 			} catch (error) {
 				throw attachSentRequest(handleOpenAIError(error, this.providerName), requestOptions)
 			}
@@ -704,7 +714,7 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 
 		let stream: any
 		try {
-			stream = await (this.client as OpenAI).responses.create(params as any)
+			stream = await (this.client as OpenAI).responses.create(params as any, { signal: metadata?.signal })
 		} catch (error) {
 			throw attachSentRequest(handleOpenAIError(error, this.providerName), params)
 		}

@@ -88,6 +88,8 @@ export interface ApiRequestOrchestratorStateHost {
 
 	// abort / streaming state（Task の可変フィールドを直接読み書き）
 	abort: boolean
+	/** タスクの停止で中断される信号。要約の LLM 呼び出しへ渡し、停止で接続を切る。 */
+	stopController: AbortController
 
 	/** streaming 系フィールドは StreamingSession collaborator にまとまっている。 */
 	stream: {
@@ -205,6 +207,8 @@ async function buildCondenseMetadata(
 
 	return {
 		taskId: deps.host.taskId,
+		// 要約の要求もタスクの停止で接続を切る。要約は会話の全体を送るので長くかかる。
+		signal: deps.host.stopController.signal,
 		...(tools.length > 0
 			? {
 					tools,
@@ -781,7 +785,12 @@ export async function* attemptApiRequest(
 	deps.log?.(
 		`[API] リクエスト送信 (model=${api.getModel().id}, tools=${allTools.length}, stream=${apiConfiguration?.openAiStreamingEnabled ?? true})`,
 	)
-	const stream = api.createMessage(requestSystemPrompt, cleanConversationHistory, metadata)
+	// 停止の信号をプロバイダへ渡し、HTTP の接続まで切る。下の race は待つのをやめるだけで、
+	// 信号を渡さないとサーバーは生成を続ける。
+	const stream = api.createMessage(requestSystemPrompt, cleanConversationHistory, {
+		...metadata,
+		signal: abortSignal,
+	})
 	const iterator = stream[Symbol.asyncIterator]()
 
 	// Set up abort handling - when the signal is aborted, clean up the controller reference

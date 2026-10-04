@@ -24,6 +24,8 @@ interface SearchFilesHost extends ToolTaskContext {
 	}
 	readonly cwd: string
 	readonly rooIgnoreController?: AgentIgnoreController
+	/** 停止で ripgrep を止めるための信号。 */
+	readonly stopController: AbortController
 }
 
 export class SearchFilesTool extends BaseTool<"search_files"> {
@@ -66,7 +68,14 @@ export class SearchFilesTool extends BaseTool<"search_files"> {
 		}
 
 		try {
-			const results = await regexSearchFiles(task.cwd, absolutePath, regex, filePattern, task.rooIgnoreController)
+			const results = await regexSearchFiles(
+				task.cwd,
+				absolutePath,
+				regex,
+				filePattern,
+				task.rooIgnoreController,
+				task.stopController.signal,
+			)
 
 			const completeMessage = JSON.stringify({ ...sharedMessageProps, content: results } satisfies ClineSayTool)
 			const didApprove = await askApproval("tool", completeMessage)

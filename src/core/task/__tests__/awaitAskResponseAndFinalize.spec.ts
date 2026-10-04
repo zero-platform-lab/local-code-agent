@@ -32,6 +32,8 @@ function makeHost(askState: ReturnType<typeof makeAskState>, isEmpty = true) {
 	return {
 		askState,
 		taskId: "t1",
+		instanceId: "i1",
+		abort: false,
 		emit: vi.fn(),
 		messageQueueService: { isEmpty: vi.fn(() => isEmpty), dequeueMessage: vi.fn() },
 		handleUserAskResponse: vi.fn(),
@@ -58,6 +60,21 @@ describe("awaitAskResponseAndFinalize", () => {
 
 		expect(result).toEqual({ response: "yesButtonClicked", text: "txt", images: ["img"] })
 		expect(askState.resetResponse).toHaveBeenCalledTimes(1)
+	})
+
+	it("止められていたら、応答を待たずに投げ、残っている timeouts を片付ける", async () => {
+		const clearSpy = vi.spyOn(globalThis, "clearTimeout")
+		const timeout = setTimeout(() => {}, 100_000)
+		const askState = makeAskState({ askResponse: undefined })
+		const host = { ...makeHost(askState), abort: true }
+
+		await expect(awaitAskResponseAndFinalize(host as never, { ...baseInput, timeouts: [timeout] })).rejects.toThrow(
+			"[Agent#ask] task t1.i1 aborted",
+		)
+		expect(clearSpy).toHaveBeenCalledWith(timeout)
+		expect(askState.resetResponse).not.toHaveBeenCalled()
+		expect(host.emit).not.toHaveBeenCalled()
+		clearSpy.mockRestore()
 	})
 
 	it("lastMessageTs が askTs と食い違えば AskIgnoredError（superseded）を投げる", async () => {

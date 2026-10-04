@@ -72,6 +72,19 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
 - **実行中のコマンドを止める。** `runAbortTask` が `terminalProcess.abort()` を呼ぶ。
   後片付け（`dispose`）はターミナルとタスクの紐付けを外すだけで、プロセスは止めない。
   止めないと、ツールはコマンドが終わるまで待ち続ける。
+- **VS Code のターミナルでは、段階を踏んで止める。** Ctrl+C を送り、3 秒たっても
+  終わらなければシェルの子孫のプロセスを強制終了する（`killDescendants`）。さらに
+  3 秒たっても終わらなければ、待つのをやめる。Ctrl+C を無視するコマンド（`less`、
+  SIGINT を捕まえるプログラム）があるためである。シェル自身は止めない。
+- **LLM への HTTP の接続を切る。** 停止の信号を `createMessage` のメタデータで
+  プロバイダへ渡し、SDK の要求に付ける。待つのをやめるだけでは、接続が残り、
+  サーバーは生成を続ける。
+- **子プロセスと MCP へ停止の信号を渡す。** タスクは停止で中断される信号
+  （`Task.stopController`）を持つ。`search_files` の ripgrep は、この信号で止める。
+  MCP のツールの呼び出しは、この信号でサーバーへ取り消し（`notifications/cancelled`）を送る。
+  要約の LLM 呼び出しにも、この信号を渡す（`buildCondenseMetadata`）。
+- **承認待ちを終える。** 止めたタスクの承認待ちは、応答を待たずに例外で終える。
+  待ち続けると、止めたタスクが 100ms ごとの確認とともに残る。
 - **止めた後にコマンドを起動しない。** 承認から起動までの間に止められた場合に備え、
   起動の直前に `abort` を確かめる。この時点ではまだ止める対象のプロセスが無い。
 - **停止ボタンは、拡張が持つタスクの状態で出す。** 状態が変わるたびに `taskStatus` を
@@ -113,6 +126,11 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
 | 人の応答で繰り返しを数え直すこと     | `src/core/task/__tests__/ask-queued-message-drain.spec.ts`          |
 | 人の応答の経路の数                   | `src/core/task/__tests__/userAskResponse.invariants.spec.ts`        |
 | 実行中のコマンドを止めること         | `apps/vscode-e2e/src/suite/cancellation.test.ts`                    |
+| 停止で HTTP の接続が切れること       | `src/api/providers/__tests__/openaiStop.integration.spec.ts`        |
+| シェルの子孫だけを止めること         | `src/integrations/terminal/__tests__/killDescendants.spec.ts`       |
+| 停止で ripgrep が止まること          | `src/services/ripgrep/__tests__/index.stop.spec.ts`                 |
+| 停止で MCP へ取り消しが届くこと      | `src/services/mcp/__tests__/mcpClientQueries.stop.spec.ts`          |
+| 停止で承認待ちが終わること           | `src/core/task/__tests__/awaitAskResponseAndFinalize.abort.spec.ts` |
 | ツールの実行中に停止ボタンを出すこと | `webview-ui/src/components/chat/__tests__/ChatView.wiring.spec.tsx` |
 
 ## できていないこと
@@ -120,9 +138,6 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
 - 費用の上限は、使用量を返さない接続先では効かない（`FR-LOOP-15`）。
 - 中断の要求は断片の境界でしか確認しない。1 つの断片の処理が長い場合、中断までの
   待ち時間が伸びる（`FR-LOOP-04`）。
-- 止めても、ツールが待っている処理そのものは止まらない箇所が残る（`FR-LOOP-04a`）。
-    - LLM への HTTP の接続は切らない。拡張は待つのをやめるが、接続は待機の上限まで残る。
-    - VS Code のターミナルで動くコマンドへは Ctrl+C を送るだけで、無視するプログラムは止まらない。
-    - `search_files` と、チェックポイントの保存（git）には、時間の上限も中断の確認も無い。
-    - MCP のツールの呼び出しは、止めてもサーバー側で最後まで実行される。
-    - 止めた時点で承認を待っていた ask は、古いタスクの中で待ち続ける（副作用は無い）。
+- 止めても、チェックポイントの保存（git）は最後まで実行される（`FR-LOOP-04a`）。
+  停止の信号を git へ渡すと、復元（削除の操作）が動かなくなる。復元は、タスクを止めた
+  後に同じタスクの git で行うためである。

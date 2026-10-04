@@ -22,6 +22,8 @@ export interface AbortTaskHost {
 	saveClineMessages: () => Promise<boolean>
 	/** 実行中のコマンド。ExecuteCommandTool が実行の間だけ入れる。 */
 	terminalProcess?: { abort(): void }
+	/** ツールが起動した子プロセス（ripgrep・チェックポイントの git）へ渡している信号。 */
+	stopController: AbortController
 }
 
 export async function runAbortTask(host: AbortTaskHost, isAbandoned: boolean): Promise<void> {
@@ -31,6 +33,7 @@ export async function runAbortTask(host: AbortTaskHost, isAbandoned: boolean): P
 	}
 
 	host.abort = true
+	host.stopController.abort()
 
 	// 実行中のコマンドを止める。dispose はターミナルとタスクの紐付けを外すだけで、
 	// プロセスは止めない。止めないと、ツールはコマンドが終わるまで待ち続け、停止を

@@ -5,7 +5,7 @@
 //   - PowerShell では回避策コマンドを **明示的に組み立ててから** executeCommand に渡す
 //     （組み立てた文字列を全件アサート）
 //   - C マーカーが来ないまま終わったら「マーカー無し」を通知して完了する
-//   - abort は listening 中のみ CTRL+C(\x03) を送る
+//   - abort は listening 中のみ CTRL+C(\x03) を送り、終わらなければ子孫を止め、最後は待つのをやめる
 //   - 出力抽出（633/133 マーカー処理・未確定行の扱い・マーカー検索の端）の分岐
 //
 // 実 VSCode / 実プロセスは起動しない。vscode はモックし、shell integration の
@@ -25,7 +25,10 @@ vi.mock("vscode", () => ({
 	ThemeIcon: class {},
 }))
 
+vi.mock("../killDescendants", () => ({ killDescendants: vi.fn(async () => {}) }))
+
 import { TerminalProcess } from "../TerminalProcess"
+import { killDescendants } from "../killDescendants"
 import { BaseTerminal } from "../BaseTerminal"
 
 interface OwnerOverrides {
@@ -34,6 +37,7 @@ interface OwnerOverrides {
 	sendText?: ReturnType<typeof vi.fn>
 	executeCommand?: ReturnType<typeof vi.fn>
 	cmdCounter?: number
+	processId?: Promise<number | undefined>
 }
 
 function makeOwner(overrides: OwnerOverrides = {}) {
@@ -48,6 +52,7 @@ function makeOwner(overrides: OwnerOverrides = {}) {
 		terminal: {
 			shellIntegration,
 			sendText,
+			processId: overrides.processId ?? Promise.resolve(4242),
 		},
 	}
 }
@@ -193,6 +198,88 @@ describe("TerminalProcess - abort", () => {
 		;(proc as unknown as { isListening: boolean }).isListening = false
 		proc.abort()
 		expect(sendText).not.toHaveBeenCalled()
+	})
+})
+
+describe("TerminalProcess - abort で Ctrl+C が効かないとき", () => {
+	const grace = TerminalProcess.abortGraceMs
+	const mockedKill = vi.mocked(killDescendants)
+
+	beforeEach(() => {
+		vi.useFakeTimers()
+		mockedKill.mockReset()
+		mockedKill.mockResolvedValue(undefined)
+	})
+	afterEach(() => {
+		vi.useRealTimers()
+	})
+
+	/** abort してから、待つのをやめた（continue）回数を数える。 */
+	function abortAndCount(overrides: OwnerOverrides = {}) {
+		const sendText = vi.fn()
+		const { proc } = makeProcess({ sendText, ...overrides })
+		const continued = vi.fn()
+		proc.on("continue", continued)
+		proc.abort()
+		return { proc, sendText, continued }
+	}
+
+	it("Ctrl+C で終われば、子孫を止めない", async () => {
+		const { proc, continued } = abortAndCount()
+		// 待っている間にコマンドが終わり、run() が continue を出す。
+		await vi.advanceTimersByTimeAsync(grace - 1)
+		proc.continue()
+		await vi.advanceTimersByTimeAsync(grace * 3)
+
+		expect(mockedKill).not.toHaveBeenCalled()
+		expect(continued).toHaveBeenCalledTimes(1)
+	})
+
+	it("Ctrl+C を無視されたら、シェルの子孫を止める。止まれば待つのをやめさせない", async () => {
+		const { proc, continued } = abortAndCount()
+		await vi.advanceTimersByTimeAsync(grace - 1)
+		expect(mockedKill).not.toHaveBeenCalled()
+		await vi.advanceTimersByTimeAsync(1)
+		expect(mockedKill).toHaveBeenCalledWith(4242)
+
+		// 子孫を止めてコマンドが終わった。
+		proc.continue()
+		await vi.advanceTimersByTimeAsync(grace * 3)
+		expect(continued).toHaveBeenCalledTimes(1)
+	})
+
+	it("子孫を止めても終わらなければ、待つのをやめる", async () => {
+		const { continued } = abortAndCount()
+		await vi.advanceTimersByTimeAsync(grace * 2 - 1)
+		expect(continued).not.toHaveBeenCalled()
+		await vi.advanceTimersByTimeAsync(1)
+		expect(continued).toHaveBeenCalledTimes(1)
+	})
+
+	it("シェルの番号が分からなくても、待つのはやめる", async () => {
+		const { continued } = abortAndCount({ processId: Promise.resolve(undefined) })
+		await vi.advanceTimersByTimeAsync(grace * 2)
+		expect(mockedKill).not.toHaveBeenCalled()
+		expect(continued).toHaveBeenCalledTimes(1)
+	})
+
+	it("子孫を止められなくても、待つのはやめる", async () => {
+		mockedKill.mockRejectedValue(new Error("ps failed"))
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+		const { continued } = abortAndCount()
+		await vi.advanceTimersByTimeAsync(grace * 2)
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("ps failed"))
+		expect(continued).toHaveBeenCalledTimes(1)
+		warn.mockRestore()
+	})
+
+	it("2 回止めても、Ctrl+C と後始末は 1 回だけ", async () => {
+		const { proc, sendText, continued } = abortAndCount()
+		proc.abort()
+		await vi.advanceTimersByTimeAsync(grace * 2)
+		expect(sendText).toHaveBeenCalledTimes(1)
+		expect(mockedKill).toHaveBeenCalledTimes(1)
+		expect(continued).toHaveBeenCalledTimes(1)
 	})
 })
 

@@ -40,6 +40,8 @@ export function makeMockTask(options: MakeMockTaskOptions = {}): Task {
 		graceRetry: new GraceRetryCounter(),
 		mistakeTracker: new MistakeTracker(consecutiveMistakeLimit),
 		stream: new StreamingSession(),
+		// 本物と同じく、停止で中断される信号を持つ。ツールが子プロセスや MCP へ渡す。
+		stopController: new AbortController(),
 
 		// Common UI callbacks (vi.fn stubs)
 		ask: vi.fn().mockResolvedValue({ response: "yesButtonClicked", text: undefined, images: undefined }),

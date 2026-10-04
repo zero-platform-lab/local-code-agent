@@ -334,9 +334,15 @@ describe("McpHub", () => {
 			mcpHub.connectionStore.replaceAll([connectedConnection])
 
 			// Call tool should work with connected server
-			const result = await mcpHub.callTool("test-server", "test-tool", {})
+			const stop = new AbortController()
+			const result = await mcpHub.callTool("test-server", "test-tool", {}, undefined, stop.signal)
 			expect(result).toEqual({ result: "success" })
-			expect(connectedConnection.client.request).toHaveBeenCalled()
+			// 停止の信号を SDK の要求へ渡す。止めたらサーバーへ取り消しが届く。
+			expect(connectedConnection.client.request).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.anything(),
+				expect.objectContaining({ signal: stop.signal }),
+			)
 
 			// Now test with a disconnected connection
 			const disconnectedConnection: DisconnectedMcpConnection = {

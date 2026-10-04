@@ -18,6 +18,8 @@ import type { AskState } from "./AskState"
 export interface AwaitAskResponseAndFinalizeHost {
 	askState: AskState
 	taskId: string
+	instanceId: string | number
+	abort: boolean
 	emit: {
 		(event: AgentEventName.TaskActive, taskId: string): unknown
 		(event: AgentEventName.TaskAskResponded): unknown
@@ -45,7 +47,9 @@ export async function awaitAskResponseAndFinalize(
 	// Wait for askResponse to be set
 	await pWaitFor(
 		() => {
-			if (host.askState.askResponse !== undefined || host.askState.lastMessageTs !== askTs) {
+			// 止められたタスクの応答は誰も返さない。待ち続けると、止めたタスクが 100ms ごとの
+			// 確認とともに残り続ける。
+			if (host.abort || host.askState.askResponse !== undefined || host.askState.lastMessageTs !== askTs) {
 				return true
 			}
 
@@ -60,6 +64,11 @@ export async function awaitAskResponseAndFinalize(
 		},
 		{ interval: 100 },
 	)
+
+	if (host.abort) {
+		timeouts.forEach((timeout) => clearTimeout(timeout))
+		throw new Error(`[Agent#ask] task ${host.taskId}.${host.instanceId} aborted`)
+	}
 
 	if (host.askState.lastMessageTs !== askTs) {
 		// Could happen if we send multiple asks in a row i.e. with

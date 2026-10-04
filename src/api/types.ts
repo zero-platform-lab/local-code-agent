@@ -37,6 +37,11 @@ export interface ApiHandlerCreateMessageMetadata {
 	 * When false, only one tool call is returned per response.
 	 */
 	parallelToolCalls?: boolean
+	/**
+	 * 利用者が停止したときに中断される信号。プロバイダは HTTP リクエストへ渡し、
+	 * 接続を切る。待つのをやめるだけでは、サーバーは生成を続ける。
+	 */
+	signal?: AbortSignal
 }
 
 export interface ApiHandler {

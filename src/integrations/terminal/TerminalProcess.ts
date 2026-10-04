@@ -4,6 +4,7 @@ import { inspect } from "util"
 import type { ExitCodeDetails } from "./types"
 import { BaseTerminal } from "./BaseTerminal"
 import { BaseTerminalProcess } from "./BaseTerminalProcess"
+import { killDescendants } from "./killDescendants"
 
 // Narrow structural view of the owning Terminal that TerminalProcess needs.
 // Declared here (instead of importing the concrete Terminal class) to break
@@ -18,7 +19,11 @@ interface TerminalProcessOwner {
 }
 
 export class TerminalProcess extends BaseTerminalProcess {
+	/** 停止の各段のあいだに待つ時間。試験から差し替える。 */
+	static abortGraceMs = 3_000
+
 	private terminalRef: WeakRef<TerminalProcessOwner>
+	private aborting = false
 
 	constructor(terminal: TerminalProcessOwner) {
 		super()
@@ -262,11 +267,39 @@ export class TerminalProcess extends BaseTerminalProcess {
 		this.emit("continue")
 	}
 
+	/**
+	 * 実行中のコマンドを止める。段階を踏む。
+	 *
+	 * 1. Ctrl+C を送る。
+	 * 2. `abortGraceMs` 待っても終わらなければ、シェルの子孫のプロセスを強制終了する。
+	 *    Ctrl+C を無視するコマンド（`less`、SIGINT を捕まえるプログラム）がある。
+	 * 3. さらに待っても終わらなければ、待つのをやめる（`continue`）。終わらないコマンドを
+	 *    待ち続けると、ツールもタスクも止まらない。
+	 */
 	public override abort() {
-		if (this.isListening) {
-			// Send SIGINT using CTRL+C
-			this.terminal.terminal.sendText("\x03")
+		if (!this.isListening || this.aborting) {
+			return
 		}
+		this.aborting = true
+		this.terminal.terminal.sendText("\x03")
+
+		let released = false
+		this.once("continue", () => (released = true))
+		const wait = () => new Promise((resolve) => setTimeout(resolve, TerminalProcess.abortGraceMs))
+
+		void (async () => {
+			await wait()
+			if (released) return
+			try {
+				const pid = await this.terminal.terminal.processId
+				if (pid) await killDescendants(pid)
+			} catch (error) {
+				console.warn(`[TerminalProcess#abort] failed to kill the command: ${String(error)}`)
+			}
+			await wait()
+			if (released) return
+			this.continue()
+		})()
 	}
 
 	public override hasUnretrievedOutput(): boolean {

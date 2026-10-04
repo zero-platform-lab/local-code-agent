@@ -52,6 +52,7 @@ function makeDeps() {
 			cwd: "/cwd",
 			rooIgnoreController: undefined,
 			messageStore: { apiConversationHistory: history },
+			stopController: new AbortController(),
 		},
 	}
 	mockedSummarize.mockImplementation(async () => {
@@ -71,6 +72,13 @@ describe("condenseContext", () => {
 		const { deps, order } = makeDeps()
 		await condenseContext(deps)
 		expect(order.indexOf("flush")).toBeLessThan(order.indexOf("summarize"))
+	})
+
+	it("要約の要求に、タスクの停止の信号を渡す（止めたら要約の接続も切る）", async () => {
+		const { deps, raw } = makeDeps()
+		await condenseContext(deps)
+		const { metadata } = mockedSummarize.mock.calls[0][0]
+		expect(metadata?.signal).toBe(raw.host.stopController.signal)
 	})
 
 	it("手動発火なので isAutomaticTrigger は false", async () => {

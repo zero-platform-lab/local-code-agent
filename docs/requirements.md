@@ -182,7 +182,7 @@ VS Code を日常的に使い、ターミナルのコマンドを読める。**
 | Node.js            | 拡張ホストの実行環境。ビルドは `20.19.2` を用いる                          |
 | LLM エンドポイント | OpenAI 互換の `/v1/chat/completions`、または Azure OpenAI のデプロイメント |
 | git                | チェックポイントと worktree が使う。無い場合はその機能だけを無効にする     |
-| ripgrep            | VS Code に同梱されるものを使う。ファイル探索が依存する                     |
+| ripgrep            | platform 別の VSIX に同梱する。universal 版は VS Code 同梱か PATH のもの   |
 | Qdrant             | コードインデックスを使う場合にだけ要る（3.2.11）                           |
 
 ### 1.8 定義

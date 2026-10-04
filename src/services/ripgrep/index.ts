@@ -1,4 +1,5 @@
 import * as childProcess from "child_process"
+import { chmod } from "fs/promises"
 import * as path from "path"
 import * as readline from "readline"
 
@@ -124,10 +125,41 @@ async function getBinPathFromEnv(): Promise<string | undefined> {
 }
 
 /**
- * Get the path to the ripgrep binary within the VSCode installation,
- * falling back to a ripgrep on PATH.
+ * 拡張に同梱した ripgrep を使えるようにして、そのパスを返す。無ければ undefined。
+ *
+ * 束ねたあとの `extension.js` は `dist/` にあり、ripgrep は `dist/bin/` に写してある
+ * （`@openai-agent/build` の `copyRipgrep`）。VSIX を展開したときに実行権限が落ちることが
+ * あるので、Windows 以外では付け直す。付けられなければ使わない。
+ */
+async function extensionBinPath(platform: NodeJS.Platform = process.platform): Promise<string | undefined> {
+	const file = path.join(__dirname, "bin", binName)
+	if (!(await fileExistsAtPath(file))) {
+		return undefined
+	}
+	if (platform !== "win32") {
+		try {
+			await chmod(file, 0o755)
+		} catch (error) {
+			console.warn(`[ripgrep] cannot make the bundled ripgrep executable: ${String(error)}`)
+			return undefined
+		}
+	}
+	return file
+}
+
+/**
+ * ripgrep の実行ファイルを探す。拡張に同梱 → VS Code 同梱 → PATH の順。
+ *
+ * 拡張に同梱したものを VS Code 同梱より先に見る。Remote SSH の VS Code Server には
+ * ripgrep が入っておらず、VS Code 同梱を頼るとリモートで検索が毎回失敗した。
+ * 同梱の無い universal 版の VSIX は、VS Code 同梱と PATH を探す。
  */
 export async function getBinPath(vscodeAppRoot: string): Promise<string | undefined> {
+	const bundledWithExtension = await extensionBinPath()
+	if (bundledWithExtension) {
+		return bundledWithExtension
+	}
+
 	for (const pkgFolder of bundledBinFolders()) {
 		const fullPath = path.join(vscodeAppRoot, pkgFolder, binName)
 
@@ -190,7 +222,7 @@ export async function regexSearchFiles(
 	const rgPath = await getBinPath(vscodeAppRoot)
 
 	if (!rgPath) {
-		throw new Error("Could not find ripgrep binary")
+		throw new Error("Could not find ripgrep binary. Install ripgrep (rg) on PATH.")
 	}
 
 	const args = ["--json", "-e", regex]

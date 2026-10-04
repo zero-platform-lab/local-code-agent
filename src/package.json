@@ -587,6 +587,7 @@
 		"@types/turndown": "^5.0.5",
 		"@types/vscode": "^1.84.0",
 		"@vitest/coverage-v8": "4.1.11",
+		"@vscode/ripgrep-universal": "1.18.0",
 		"@vscode/test-electron": "^2.5.2",
 		"@vscode/vsce": "3.9.2",
 		"execa": "^9.5.2",

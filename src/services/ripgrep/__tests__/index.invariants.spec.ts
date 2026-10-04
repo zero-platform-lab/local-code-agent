@@ -53,7 +53,19 @@ const fileExistsAtPath = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => true
 
 vi.mock("../../../utils/fs", () => ({ fileExistsAtPath }))
 
+const chmod = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => {}))
+
+vi.mock("fs/promises", () => ({ chmod, default: { chmod } }))
+
 import { regexSearchFiles, getBinPath, truncateLine } from "../index"
+
+// 実装と同じく、Windows では rg.exe を探す。
+const binName = process.platform === "win32" ? "rg.exe" : "rg"
+
+// 拡張に同梱した rg の置き場所（index.ts の隣の bin/）。既定では「無い」ことにして、
+// VS Code 同梱と PATH を探す試験をそのまま通す。
+const extensionBinDir = path.join(path.resolve(__dirname, ".."), "bin")
+const existsExceptInExtension = async (p: unknown) => !String(p).startsWith(extensionBinDir)
 
 // --- 贋 rg の配線 --------------------------------------------------------------
 
@@ -157,7 +169,7 @@ beforeEach(() => {
 	rg.lines = []
 	rg.stderr = []
 	rg.spawnError = null
-	fileExistsAtPath.mockImplementation(async () => true)
+	fileExistsAtPath.mockImplementation(existsExceptInExtension)
 	wireFakeRipgrep()
 	errorSpy = vi.spyOn(console, "error").mockImplementation(() => {})
 })
@@ -180,6 +192,51 @@ const context = (lineNumber: number, text: string) =>
 
 // --- 1. バイナリの探索 ---------------------------------------------------------
 
+describe("getBinPath — 拡張に同梱した ripgrep", () => {
+	// 束ねたあとは dist/extension.js の隣の dist/bin/。試験では index.ts の隣の bin/。
+	const inExtension = path.join(path.resolve(__dirname, ".."), "bin", binName)
+	// OS を差し替えたあとに組む。候補の並びは process.platform から作られる。
+	const vscodeBundled = () =>
+		path.join("/app", `node_modules/@vscode/ripgrep-universal/bin/${process.platform}-${process.arch}/`, binName)
+	const realPlatform = process.platform
+	const setPlatform = (value: string) => Object.defineProperty(process, "platform", { value, configurable: true })
+
+	afterEach(() => {
+		setPlatform(realPlatform)
+	})
+
+	it("VS Code 同梱より先に使い、実行権限を付け直す", async () => {
+		setPlatform("linux")
+		fileExistsAtPath.mockImplementation(async () => true)
+
+		expect(await getBinPath("/app")).toBe(inExtension)
+		expect(chmod).toHaveBeenCalledWith(inExtension, 0o755)
+		expect(fileExistsAtPath).toHaveBeenCalledTimes(1)
+	})
+
+	it("Windows では実行権限を触らない", async () => {
+		setPlatform("win32")
+		fileExistsAtPath.mockImplementation(async () => true)
+
+		expect(await getBinPath("/app")).toBe(inExtension)
+		expect(chmod).not.toHaveBeenCalled()
+	})
+
+	it("実行権限を付けられなければ、警告して VS Code 同梱に進む", async () => {
+		setPlatform("linux")
+		chmod.mockRejectedValueOnce(new Error("EPERM"))
+		fileExistsAtPath.mockImplementation(async (p: unknown) => p === inExtension || p === vscodeBundled())
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+		try {
+			expect(await getBinPath("/app")).toBe(vscodeBundled())
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining("cannot make the bundled ripgrep executable"))
+		} finally {
+			warn.mockRestore()
+		}
+	})
+})
+
 describe("getBinPath", () => {
 	const platformDir = `${process.platform}-${process.arch}`
 	const candidates = [
@@ -194,12 +251,12 @@ describe("getBinPath", () => {
 	it.each(candidates.map((folder, index) => [index, folder] as const))(
 		"%i 番目の候補にあれば、それより後ろは探さない",
 		async (index, folder) => {
-			const expected = path.join("/app", folder, "rg")
+			const expected = path.join("/app", folder, binName)
 			fileExistsAtPath.mockImplementation(async (p: unknown) => p === expected)
 
 			expect(await getBinPath("/app")).toBe(expected)
-			// 短絡評価なので、見つかった時点で探索は止まる。
-			expect(fileExistsAtPath).toHaveBeenCalledTimes(index + 1)
+			// 短絡評価なので、見つかった時点で探索は止まる。先頭の 1 回は拡張に同梱した rg。
+			expect(fileExistsAtPath).toHaveBeenCalledTimes(index + 2)
 		},
 	)
 
@@ -210,8 +267,8 @@ describe("getBinPath", () => {
 
 		try {
 			expect(await getBinPath("/app")).toBeUndefined()
-			// PATH が空なので、走査したのは同梱候補だけ。
-			expect(fileExistsAtPath).toHaveBeenCalledTimes(candidates.length)
+			// PATH が空なので、走査したのは拡張に同梱した rg と VS Code 同梱の候補だけ。
+			expect(fileExistsAtPath).toHaveBeenCalledTimes(1 + candidates.length)
 		} finally {
 			process.env.PATH = originalPath
 		}
@@ -219,7 +276,7 @@ describe("getBinPath", () => {
 
 	it("同梱版が無ければ PATH 上の rg に fallback する", async () => {
 		// 同梱 ripgrep を持たない配布（snap / 一部ディストリのビルド）の救済経路。
-		const onPath = path.join("/opt/tools", "rg")
+		const onPath = path.join("/opt/tools", binName)
 		fileExistsAtPath.mockImplementation(async (p: unknown) => p === onPath)
 		const originalPath = process.env.PATH
 		process.env.PATH = ["/nowhere", "/opt/tools"].join(path.delimiter)
@@ -232,12 +289,14 @@ describe("getBinPath", () => {
 	})
 
 	it("PATH 上の候補は PATH の並び順で先勝ちする", async () => {
-		fileExistsAtPath.mockImplementation(async (p: unknown) => typeof p === "string" && p.startsWith("/opt/"))
+		fileExistsAtPath.mockImplementation(
+			async (p: unknown) => typeof p === "string" && p.startsWith(path.join("/opt") + path.sep),
+		)
 		const originalPath = process.env.PATH
 		process.env.PATH = ["/opt/first", "/opt/second"].join(path.delimiter)
 
 		try {
-			expect(await getBinPath("/app")).toBe(path.join("/opt/first", "rg"))
+			expect(await getBinPath("/app")).toBe(path.join("/opt/first", binName))
 		} finally {
 			process.env.PATH = originalPath
 		}
@@ -252,7 +311,7 @@ describe("getBinPath", () => {
 
 		try {
 			const mod = await import("../index")
-			fileExistsAtPath.mockImplementation(async () => true)
+			fileExistsAtPath.mockImplementation(existsExceptInExtension)
 
 			expect(await mod.getBinPath("/app")).toBe(
 				path.join("/app", `node_modules/@vscode/ripgrep-universal/bin/win32-${process.arch}/`, "rg.exe"),
@@ -279,7 +338,7 @@ describe("regexSearchFiles - spawn に渡る argv", () => {
 			path.join(
 				"/vscode/app-root",
 				`node_modules/@vscode/ripgrep-universal/bin/${process.platform}-${process.arch}/`,
-				"rg",
+				binName,
 			),
 		)
 		// **シェルを介さない**：spawn の第 3 引数を渡していない＝ shell:false。
@@ -362,7 +421,9 @@ describe("regexSearchFiles - spawn に渡る argv", () => {
 	it("rg が見つからなければ spawn せずに例外にする", async () => {
 		fileExistsAtPath.mockImplementation(async () => false)
 
-		await expect(regexSearchFiles("/repo", "/repo/src", "TODO")).rejects.toThrow("Could not find ripgrep binary")
+		await expect(regexSearchFiles("/repo", "/repo/src", "TODO")).rejects.toThrow(
+			/Could not find ripgrep binary\. Install ripgrep/,
+		)
 
 		expect(rg.spawn).not.toHaveBeenCalled()
 	})

@@ -5,6 +5,8 @@ export {
 	copyLocales,
 	copyOnnxRuntime,
 	piiRuntimeBundle,
+	copyRipgrep,
+	ripgrepBundle,
 	bundleTarget,
 	setupLocaleWatcher,
 	generatePackageJson,

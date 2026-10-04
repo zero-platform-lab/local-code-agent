@@ -108,6 +108,10 @@
   **リリースは platform を指して作る**（`pnpm vsix:linux-x64` / `pnpm vsix:win32-x64`）。
   第 2 層が native を含むため、指さずには作れない。指さないと、作った機械のぶんだけが
   入った配布物ができ、ほかの platform では第 2 層が黙って動かない。
+  `package-vsix.mjs` は、包む前に types・build・webview の 3 パッケージを作る。束ね方は
+  `@openai-agent/build` の `dist` を読み、画面（`webview-ui/build`）は束ね方も `vsce` も
+  作らない。作らずに包むと、clone した直後は失敗し、そうでなければ古い束ね方や画面の無い
+  VSIX ができる。
 - **フック:** pre-commit = ステージ済みファイルへの lint + prettier（`--max-warnings=0`）。
   pre-push = `check-types` と main への直接 push の禁止（ブランチ + PR で行う）。
 

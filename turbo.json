@@ -11,7 +11,7 @@
 		},
 		"bundle": {
 			"outputs": ["dist/**"],
-			"dependsOn": ["@openai-agent/types#build"]
+			"dependsOn": ["@openai-agent/types#build", "@openai-agent/build#build"]
 		},
 		"test": {
 			"dependsOn": ["@openai-agent/types#build", "openai-agent#bundle"]
@@ -21,7 +21,8 @@
 			"cache": false
 		},
 		"bundle:internal": {
-			"cache": false
+			"cache": false,
+			"dependsOn": ["@openai-agent/types#build", "@openai-agent/build#build"]
 		},
 		"vsix:internal": {
 			"cache": false

@@ -31,6 +31,26 @@ if (targets.length === 0) {
 	process.exit(1)
 }
 
+// **束ねる前に、VSIX に入る workspace のパッケージを作る。**
+//
+// - `esbuild.mjs` は `@openai-agent/build` の `dist` を読む。clone した直後は `dist` が無く、
+//   作った後にソースが変わっても古いまま残る。
+// - 画面（`webview-ui/build`）は、束ね方も `vsce` も作らない。作っていない機械で作ると、
+//   画面の無い VSIX ができ、入れるとチャットが真っ白になる。
+run(
+	"pnpm",
+	[
+		"--filter",
+		"@openai-agent/types",
+		"--filter",
+		"@openai-agent/build",
+		"--filter",
+		"@openai-agent/vscode-webview",
+		"build",
+	],
+	process.env,
+)
+
 for (const target of targets) {
 	buildOne(target)
 }
@@ -46,6 +66,15 @@ function buildOne(target) {
 	const env = { ...process.env, VSIX_TARGET: target }
 
 	run("pnpm", ["bundle", "--production", `--target=${target}`], env)
+
+	// **画面が入るかを、包む前に確かめる。** platform に関係なく要る。包んだ後に確かめると、
+	// 画面の無い VSIX が `bin/` に残る。
+	const webviewEntry = path.join(here, "webview-ui", "build", "assets", "index.js")
+	if (!existsSync(webviewEntry)) {
+		console.error(`\n${webviewEntry} が無い。画面の無い VSIX になる。`)
+		process.exit(1)
+	}
+
 	run("mkdirp", ["../bin"], env)
 
 	// `universal` は platform を指さずに作る。受け取り手を絞らない配布物になる。

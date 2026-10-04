@@ -30,6 +30,11 @@ export const TranslationProvider: React.FC<{ children: ReactNode }> = ({ childre
 
 	useEffect(() => {
 		i18n.changeLanguage(extensionState.language)
+		// Chromium picks the fallback font for CJK text by the document language. Left at "en",
+		// Windows can draw Japanese kanji with a Chinese font and kana with another.
+		if (extensionState.language) {
+			document.documentElement.lang = extensionState.language
+		}
 	}, [i18n, extensionState.language])
 
 	// Memoize the translation function to prevent unnecessary re-renders

@@ -3,17 +3,30 @@ import osName from "os-name"
 
 import { getShell } from "../../../utils/shell"
 
-export function getSystemInfoSection(cwd: string): string {
-	// Try to get detailed OS name, fall back to basic info if it fails
-	let osInfo: string
-	try {
-		osInfo = osName()
-	} catch (_error) {
-		// Fallback when os-name fails (e.g., PowerShell not available on Windows)
-		const platform = os.platform()
-		const release = os.release()
-		osInfo = `${platform} ${release}`
+/**
+ * OS の名前。最初の 1 回だけ調べて覚えておく。
+ *
+ * `os-name` は Windows で `wmic` と PowerShell を同期に起動し、1 回に約 0.4 秒かかる。
+ * その間、拡張ホストはほかの処理を止めて待つ。システムプロンプトを作るたびに調べると、
+ * 要求のたびにこの時間がかかっていた。OS の名前は動いている間に変わらない。
+ * 調べられなかった場合の代わりの名前も覚えておく（失敗を毎回繰り返さない）。
+ */
+let osInfoCache: string | undefined
+
+function getOsInfo(): string {
+	if (osInfoCache === undefined) {
+		try {
+			osInfoCache = osName()
+		} catch (_error) {
+			// Fallback when os-name fails (e.g., PowerShell not available on Windows)
+			osInfoCache = `${os.platform()} ${os.release()}`
+		}
 	}
+	return osInfoCache
+}
+
+export function getSystemInfoSection(cwd: string): string {
+	const osInfo = getOsInfo()
 
 	const details = `====
 

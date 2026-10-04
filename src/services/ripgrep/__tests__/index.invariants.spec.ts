@@ -16,6 +16,7 @@
 // **本物の rg は絶対に起動しない**：child_process と readline を完全にモックし、
 // spawn に渡った引数だけを観測する。
 
+import * as os from "os"
 import * as path from "path"
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
@@ -47,13 +48,27 @@ const rg = vi.hoisted(() => ({
 vi.mock("child_process", () => ({ spawn: rg.spawn, default: { spawn: rg.spawn } }))
 vi.mock("readline", () => ({ createInterface: rg.createInterface, default: { createInterface: rg.createInterface } }))
 
-vi.mock("vscode", () => ({ env: { appRoot: "/vscode/app-root" } }))
+// 設定 `ripgrepPath` の値。試験ごとに差し替える。
+const settings = vi.hoisted(() => ({ ripgrepPath: undefined as string | undefined }))
+
+vi.mock("vscode", () => ({
+	env: { appRoot: "/vscode/app-root" },
+	workspace: {
+		getConfiguration: (section: string) => ({
+			get: (key: string) =>
+				section === "openai-agent" && key === "ripgrepPath" ? settings.ripgrepPath : undefined,
+		}),
+	},
+}))
 
 const fileExistsAtPath = vi.hoisted(() => vi.fn(async (..._a: unknown[]) => true))
 
 vi.mock("../../../utils/fs", () => ({ fileExistsAtPath }))
 
 import { regexSearchFiles, getBinPath, truncateLine } from "../index"
+
+// 実装と同じく、Windows では rg.exe を探す。
+const binName = process.platform === "win32" ? "rg.exe" : "rg"
 
 // --- 贋 rg の配線 --------------------------------------------------------------
 
@@ -180,6 +195,60 @@ const context = (lineNumber: number, text: string) =>
 
 // --- 1. バイナリの探索 ---------------------------------------------------------
 
+describe("getBinPath — 設定 ripgrepPath", () => {
+	afterEach(() => {
+		settings.ripgrepPath = undefined
+	})
+
+	it("設定のパスにファイルがあれば、同梱も PATH も探さずにそれを使う", async () => {
+		settings.ripgrepPath = "/custom/bin/rg"
+		fileExistsAtPath.mockImplementation(async () => true)
+
+		expect(await getBinPath("/app")).toBe("/custom/bin/rg")
+		expect(fileExistsAtPath).toHaveBeenCalledTimes(1)
+		expect(fileExistsAtPath).toHaveBeenCalledWith("/custom/bin/rg")
+	})
+
+	it("前後の空白を除き、先頭の ~ をホームに読み替える", async () => {
+		settings.ripgrepPath = "  ~/bin/rg  "
+		const expected = path.join(os.homedir(), "/bin/rg")
+		fileExistsAtPath.mockImplementation(async (p: unknown) => p === expected)
+
+		expect(await getBinPath("/app")).toBe(expected)
+	})
+
+	it("設定のパスに無ければ、警告を出して自動の探索に戻る", async () => {
+		settings.ripgrepPath = "/typo/rg"
+		const bundled = path.join(
+			"/app",
+			`node_modules/@vscode/ripgrep-universal/bin/${process.platform}-${process.arch}/`,
+			binName,
+		)
+		fileExistsAtPath.mockImplementation(async (p: unknown) => p === bundled)
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+		try {
+			expect(await getBinPath("/app")).toBe(bundled)
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining('openai-agent.ripgrepPath "/typo/rg" not found'))
+		} finally {
+			warn.mockRestore()
+		}
+	})
+
+	it.each([[""], ["   "]])("空（%j）なら設定を見ないで自動で探す", async (value) => {
+		settings.ripgrepPath = value
+		const bundled = path.join(
+			"/app",
+			`node_modules/@vscode/ripgrep-universal/bin/${process.platform}-${process.arch}/`,
+			binName,
+		)
+		fileExistsAtPath.mockImplementation(async (p: unknown) => p === bundled)
+
+		expect(await getBinPath("/app")).toBe(bundled)
+		expect(fileExistsAtPath).toHaveBeenCalledTimes(1)
+	})
+})
+
 describe("getBinPath", () => {
 	const platformDir = `${process.platform}-${process.arch}`
 	const candidates = [
@@ -194,7 +263,7 @@ describe("getBinPath", () => {
 	it.each(candidates.map((folder, index) => [index, folder] as const))(
 		"%i 番目の候補にあれば、それより後ろは探さない",
 		async (index, folder) => {
-			const expected = path.join("/app", folder, "rg")
+			const expected = path.join("/app", folder, binName)
 			fileExistsAtPath.mockImplementation(async (p: unknown) => p === expected)
 
 			expect(await getBinPath("/app")).toBe(expected)
@@ -219,7 +288,7 @@ describe("getBinPath", () => {
 
 	it("同梱版が無ければ PATH 上の rg に fallback する", async () => {
 		// 同梱 ripgrep を持たない配布（snap / 一部ディストリのビルド）の救済経路。
-		const onPath = path.join("/opt/tools", "rg")
+		const onPath = path.join("/opt/tools", binName)
 		fileExistsAtPath.mockImplementation(async (p: unknown) => p === onPath)
 		const originalPath = process.env.PATH
 		process.env.PATH = ["/nowhere", "/opt/tools"].join(path.delimiter)
@@ -232,12 +301,14 @@ describe("getBinPath", () => {
 	})
 
 	it("PATH 上の候補は PATH の並び順で先勝ちする", async () => {
-		fileExistsAtPath.mockImplementation(async (p: unknown) => typeof p === "string" && p.startsWith("/opt/"))
+		fileExistsAtPath.mockImplementation(
+			async (p: unknown) => typeof p === "string" && p.startsWith(path.join("/opt") + path.sep),
+		)
 		const originalPath = process.env.PATH
 		process.env.PATH = ["/opt/first", "/opt/second"].join(path.delimiter)
 
 		try {
-			expect(await getBinPath("/app")).toBe(path.join("/opt/first", "rg"))
+			expect(await getBinPath("/app")).toBe(path.join("/opt/first", binName))
 		} finally {
 			process.env.PATH = originalPath
 		}
@@ -279,7 +350,7 @@ describe("regexSearchFiles - spawn に渡る argv", () => {
 			path.join(
 				"/vscode/app-root",
 				`node_modules/@vscode/ripgrep-universal/bin/${process.platform}-${process.arch}/`,
-				"rg",
+				binName,
 			),
 		)
 		// **シェルを介さない**：spawn の第 3 引数を渡していない＝ shell:false。
@@ -362,7 +433,9 @@ describe("regexSearchFiles - spawn に渡る argv", () => {
 	it("rg が見つからなければ spawn せずに例外にする", async () => {
 		fileExistsAtPath.mockImplementation(async () => false)
 
-		await expect(regexSearchFiles("/repo", "/repo/src", "TODO")).rejects.toThrow("Could not find ripgrep binary")
+		await expect(regexSearchFiles("/repo", "/repo/src", "TODO")).rejects.toThrow(
+			/Could not find ripgrep binary\. Set "openai-agent\.ripgrepPath"/,
+		)
 
 		expect(rg.spawn).not.toHaveBeenCalled()
 	})

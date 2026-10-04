@@ -38,6 +38,7 @@
 	"settings.customStoragePath.description": "Custom storage path. Leave empty to use the default location. Supports absolute paths (e.g. 'D:\\AgentStorage')",
 	"settings.enableCodeActions.description": "Enable Local Code Agent quick fixes",
 	"settings.autoImportSettingsPath.description": "Path to an Agent configuration file to automatically import on extension startup. Supports absolute paths and paths relative to the home directory (e.g. '~/Documents/agent-settings.json'). Leave empty to disable auto-import.",
+	"settings.ripgrepPath.description": "Path to the ripgrep (rg) executable used for file search. Use this when search fails because the ripgrep bundled with VS Code cannot be found. Supports absolute paths and paths relative to the home directory (e.g. '~/bin/rg'). Leave empty to detect it automatically.",
 	"settings.maximumIndexedFilesForFileSearch.description": "Maximum number of files to index for the @ file search feature. Higher values provide better search results in large projects but may use more memory. Default: 10,000.",
 	"settings.useAgentRules.description": "Enable loading of AGENTS.md files for agent-specific rules (see https://agent-rules.org/)",
 	"settings.apiRequestTimeout.description": "Maximum time in seconds to wait for API responses (0 = no timeout, 1-3600s, default: 600s). Also applies to the connection test. Higher values are recommended for local providers like LM Studio and Ollama that may need more processing time.",

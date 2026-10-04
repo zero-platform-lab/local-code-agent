@@ -425,6 +425,12 @@
 					"default": "",
 					"description": "%settings.autoImportSettingsPath.description%"
 				},
+				"openai-agent.ripgrepPath": {
+					"type": "string",
+					"default": "",
+					"scope": "machine",
+					"description": "%settings.ripgrepPath.description%"
+				},
 				"openai-agent.maximumIndexedFilesForFileSearch": {
 					"type": "number",
 					"default": 10000,

@@ -1,10 +1,12 @@
 import * as childProcess from "child_process"
+import * as os from "os"
 import * as path from "path"
 import * as readline from "readline"
 
 import * as vscode from "vscode"
 
 import { AgentIgnoreController } from "../../core/ignore/AgentIgnoreController"
+import { Package } from "../../shared/package"
 import { fileExistsAtPath } from "../../utils/fs"
 /*
 This file provides functionality to perform regex searches on files using ripgrep.
@@ -124,10 +126,34 @@ async function getBinPathFromEnv(): Promise<string | undefined> {
 }
 
 /**
- * Get the path to the ripgrep binary within the VSCode installation,
- * falling back to a ripgrep on PATH.
+ * 設定 `ripgrepPath` に書かれた ripgrep のパス。空なら undefined。先頭の `~` はホームに読み替える。
+ *
+ * VS Code の配布によっては、同梱の ripgrep の置き場所が下の候補と合わず、検索が毎回失敗する。
+ * そのときに利用者が実行ファイルを直接指せるようにする。
+ */
+function configuredBinPath(): string | undefined {
+	const value = vscode.workspace.getConfiguration(Package.name).get<string>("ripgrepPath")?.trim()
+	if (!value) {
+		return undefined
+	}
+	return value.startsWith("~") ? path.join(os.homedir(), value.slice(1)) : value
+}
+
+/**
+ * ripgrep の実行ファイルを探す。設定 `ripgrepPath` → VS Code 同梱 → PATH の順。
+ *
+ * 設定のパスにファイルが無ければ、警告を出して自動の探索に戻る。打ち間違いで検索を
+ * すべて止めないためである。
  */
 export async function getBinPath(vscodeAppRoot: string): Promise<string | undefined> {
+	const configured = configuredBinPath()
+	if (configured) {
+		if (await fileExistsAtPath(configured)) {
+			return configured
+		}
+		console.warn(`[ripgrep] ${Package.name}.ripgrepPath "${configured}" not found; falling back to auto-detection`)
+	}
+
 	for (const pkgFolder of bundledBinFolders()) {
 		const fullPath = path.join(vscodeAppRoot, pkgFolder, binName)
 
@@ -190,7 +216,9 @@ export async function regexSearchFiles(
 	const rgPath = await getBinPath(vscodeAppRoot)
 
 	if (!rgPath) {
-		throw new Error("Could not find ripgrep binary")
+		throw new Error(
+			`Could not find ripgrep binary. Set "${Package.name}.ripgrepPath" to the path of the rg executable.`,
+		)
 	}
 
 	const args = ["--json", "-e", regex]

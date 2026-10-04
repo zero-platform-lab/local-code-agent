@@ -8,16 +8,63 @@
 - Windows でフォントが混ざって見える問題を直す
 - 振る舞いは変えない。見た目と文言だけを直す
 
-## 前提
+## 準備（clone から）
 
-- リポジトリは `main`（`3788008` 以降）。v0.8.0 をリリース済み
-- 作業の決まりは `AGENTS.md` に従う。特に次の 4 つ
-    - 触ったファイルは分岐網羅（C1）100%
-    - 文言は `webview-ui/src/i18n/locales/` の `en` と `ja` の両方を直す（`pnpm ci:local` の i18n の検査がある）
-    - PR 単位で進める。`main` へ直接 push しない
-    - GitHub Actions は作らない（課金を止めるために削除した）
-- `scripts/ci-local.sh` は bash のスクリプトである。Windows では Git Bash で実行する。e2e は Xvfb が要るので Windows では実行できない。e2e を含む `pnpm ci:local --strict` は、PR を出した後に Linux 側で実行する
-- Windows で見た目を確かめるには、`pnpm vsix:win32-x64` で作った `.vsix` を入れるか、拡張の開発ホスト（F5）で起動する
+Windows の端末で、次の順に用意する。コマンドは Git Bash で実行する。
+
+### 1. 道具を入れる
+
+| 道具            | 版                                                | 入れ方                                                                                            |
+| --------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Git for Windows | 最新                                              | 公式の配布物。Git Bash も一緒に入る                                                               |
+| Node.js         | **20.19.2**（`package.json` の `engines` で固定） | 公式の配布物か nvm-windows                                                                        |
+| pnpm            | **10.8.1**                                        | `corepack enable pnpm && corepack prepare pnpm@10.8.1 --activate`（管理者の権限が要ることがある） |
+| VS Code         | 1.106 以上                                        | セカンダリサイドバーを使うため                                                                    |
+
+### 2. clone する
+
+リポジトリは private である。GitHub に SSH の鍵を登録しておく。
+
+```bash
+git clone -c core.autocrlf=false git@github.com:zero-platform-lab/local-code-agent.git
+cd local-code-agent
+git switch handoff/chat-ui-design
+```
+
+**`-c core.autocrlf=false` を付ける。** リポジトリは改行を LF で持ち、prettier も LF として検査する。Windows の Git の既定（`core.autocrlf=true`）のまま clone すると、全ファイルが CRLF に変わり、format の検査がすべてのファイルで失敗する。
+
+### 3. 依存を入れて、型を作る
+
+```bash
+pnpm install
+pnpm --filter @openai-agent/types build
+```
+
+`pnpm install` の前に `scripts/bootstrap.mjs` が自動で走る。
+
+### 4. 拡張を動かす
+
+- **開発ホストで動かす**：リポジトリを VS Code で開き、実行とデバッグから「Run Extension」を起動する（F5）。画面の変更を確かめるのに向く
+- **配布物を作って入れる**：`pnpm vsix:win32-x64` で `bin/` に `.vsix` ができる。`code --install-extension bin/<ファイル名>.vsix` で入れる
+
+接続先には、LAN の Ollama（`http://zero4:11434/v1`、モデルは `qwen3-coder:30b`）を使える。届かない場合は IP アドレス（`192.168.0.114`）で指定する。
+
+### 5. 検査を通す
+
+```bash
+pnpm ci:local --fast
+```
+
+`--fast` は単体の試験を飛ばす。単体の試験まで含めるなら `--fast` を外す。e2e は Xvfb が要るので Windows では実行できない。e2e を含む `pnpm ci:local --strict` は、PR を出した後に Linux 側で実行する。
+
+## 作業の決まり
+
+`AGENTS.md` に従う。特に次の 4 つ。
+
+- 触ったファイルは分岐網羅（C1）100%
+- 文言は `webview-ui/src/i18n/locales/` の `en` と `ja` の両方を直す（`pnpm ci:local` の i18n の検査がある）
+- PR 単位で進める。`main` へ直接 push しない。ブランチはこの引き継ぎ書のブランチから切ってよい
+- GitHub Actions は作らない（課金を止めるために削除した）
 
 ## 現状（日本語の表示、Linux で撮影）
 

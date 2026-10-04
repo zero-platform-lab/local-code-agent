@@ -318,7 +318,8 @@ export const ChatRowContent = ({
 					) : apiRequestFailedMessage ? (
 						<span style={{ color: errorColor }}>{t("chat:apiRequest.failed")}</span>
 					) : (
-						<span style={{ color: normalColor }}>{t("chat:apiRequest.streaming")}</span>
+						// 待っているあいだは「考え中」と同じく、薄い脇役の 1 行にする。
+						<span className="text-vscode-descriptionForeground">{t("chat:apiRequest.streaming")}</span>
 					),
 				]
 			case "followup":
@@ -960,7 +961,7 @@ export const ChatRowContent = ({
 											: 0,
 									justifyContent: "space-between",
 								}}>
-								<div style={{ display: "flex", alignItems: "center", gap: "10px", flexGrow: 1 }}>
+								<div style={{ display: "flex", alignItems: "center", gap: "6px", flexGrow: 1 }}>
 									{icon}
 									{title}
 								</div>

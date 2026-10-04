@@ -154,15 +154,15 @@ const StyledMarkdown = styled.div`
 		}
 	}
 
-	/* 見出しは本文より少し大きい程度に抑える。サイドバーは狭く、大きな見出しは場所を取る。 */
+	/* 見出しは本文と同じ大きさにし、太さだけで区別する。サイドバーは狭く、大きな見出しは場所を取る。 */
 	h1 {
-		font-size: 1.2em;
+		font-size: 1em;
 		font-weight: 600;
 		margin: 1.35em 0 0.5em;
 	}
 
 	h2 {
-		font-size: 1.1em;
+		font-size: 1em;
 		font-weight: 600;
 		margin: 1.35em 0 0.5em;
 	}

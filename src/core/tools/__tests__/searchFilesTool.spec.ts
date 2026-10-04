@@ -40,6 +40,7 @@ function makeHost() {
 		sayAndCreateMissingParamError: vi.fn(async (_t: string, p: string) => `missing:${p}`),
 		ask: vi.fn(async (..._a: unknown[]) => ({ response: "yesButtonClicked" as const })),
 		rooIgnoreController: ignoreController,
+		stopController: new AbortController(),
 	}
 	return { host, ignoreController }
 }
@@ -101,13 +102,15 @@ describe("SearchFilesTool - 承認ゲート", () => {
 
 		await run({ path: "src", regex: "TODO", file_pattern: "*.ts" }, host, cb)
 
-		// cwd, 絶対パス, regex, filePattern, rooIgnoreController を素通ししていること
+		// cwd, 絶対パス, regex, filePattern, rooIgnoreController, 停止の信号を素通ししていること。
+		// 信号はタスクの停止で ripgrep を止めるのに使う。
 		expect(mockedSearch).toHaveBeenCalledWith(
 			host.cwd,
 			path.resolve(host.cwd, "src"),
 			"TODO",
 			"*.ts",
 			ignoreController,
+			host.stopController.signal,
 		)
 		expect(cb.pushToolResult).toHaveBeenCalledWith("SEARCH_RESULTS")
 		expect(host.mistakeTracker.count).toBe(0)
@@ -136,6 +139,7 @@ describe("SearchFilesTool - 承認ゲート", () => {
 			"TODO",
 			undefined,
 			host.rooIgnoreController,
+			host.stopController.signal,
 		)
 	})
 })

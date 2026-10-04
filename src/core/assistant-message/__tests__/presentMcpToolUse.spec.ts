@@ -85,6 +85,7 @@ function makeHost(options: HostOptions = {}) {
 		ask: vi.fn(async (..._args: unknown[]) => options.askResponse ?? { response: "yesButtonClicked" }),
 		say: vi.fn(async (..._args: unknown[]) => undefined),
 		sayAndCreateMissingParamError: vi.fn(async (_tool: string, param: string) => `missing:${param}`),
+		stopController: new AbortController(),
 	}
 
 	return { cline, provider, mcpHub, callTool }
@@ -241,7 +242,7 @@ describe("presentMcpToolUse - 承認ゲート", () => {
 		await presentMcpToolUse(cline as never, makeBlock())
 
 		expect(callTool).toHaveBeenCalledTimes(1)
-		expect(callTool).toHaveBeenCalledWith("my server", "do-thing", { a: 1 })
+		expect(callTool).toHaveBeenCalledWith("my server", "do-thing", { a: 1 }, undefined, cline.stopController.signal)
 		expect(cline.stream.didRejectTool).toBe(false)
 	})
 
@@ -455,7 +456,7 @@ describe("presentMcpToolUse - サーバ名の解決", () => {
 		await presentMcpToolUse(cline as never, makeBlock({ serverName: "my_server" }))
 
 		expect(mcpHub.findServerNameBySanitizedName).toHaveBeenCalledWith("my_server")
-		expect(callTool).toHaveBeenCalledWith("my server", "do-thing", { a: 1 })
+		expect(callTool).toHaveBeenCalledWith("my server", "do-thing", { a: 1 }, undefined, cline.stopController.signal)
 	})
 
 	it("元の名前が見つからなければサニタイズ済み名のまま使う", async () => {
@@ -466,7 +467,7 @@ describe("presentMcpToolUse - サーバ名の解決", () => {
 
 		await presentMcpToolUse(cline as never, makeBlock({ serverName: "my_server" }))
 
-		expect(callTool).toHaveBeenCalledWith("my_server", "do-thing", { a: 1 })
+		expect(callTool).toHaveBeenCalledWith("my_server", "do-thing", { a: 1 }, undefined, cline.stopController.signal)
 	})
 
 	it("McpHub が無ければ名前解決を試みずそのまま渡す", async () => {

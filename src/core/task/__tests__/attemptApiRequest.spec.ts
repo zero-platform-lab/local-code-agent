@@ -76,6 +76,7 @@ function makeDeps(opts: any = {}) {
 		api,
 		apiConfiguration: {},
 		taskId: "t1",
+		stopController: new AbortController(),
 		instanceId: "i1",
 		abort: false,
 		cwd: "/cwd",
@@ -143,6 +144,22 @@ describe("attemptApiRequest (streaming 本体)", () => {
 		const meta = deps.host.api.createMessage.mock.calls[0][2]
 		expect(meta).toMatchObject({ tool_choice: "auto", parallelToolCalls: true })
 		expect(meta.tools).toHaveLength(1)
+	})
+
+	it("停止の信号をプロバイダへ渡す（停止で HTTP の接続まで切るため）", async () => {
+		const deps = makeDeps()
+		let signal: AbortSignal | undefined
+		deps.host.api.createMessage = vi.fn((_s: string, _m: unknown, meta: { signal?: AbortSignal }) => {
+			signal = meta.signal
+			return successStream([{ type: "text", text: "a" }])
+		})
+		const iterator = attemptApiRequest(deps)
+		await iterator.next()
+
+		// Task の停止が abort する controller と、プロバイダが受け取った信号が繋がっている。
+		expect(signal?.aborted).toBe(false)
+		deps.host.stream.currentRequestAbortController?.abort()
+		expect(signal?.aborted).toBe(true)
 	})
 
 	it("contextTokens があれば in-request context 管理を走らせてから streaming する", async () => {

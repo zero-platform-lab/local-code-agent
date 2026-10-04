@@ -17,6 +17,7 @@ function makeHost(over: Record<string, unknown> = {}) {
 		emit: vi.fn(),
 		dispose: vi.fn(),
 		saveClineMessages: vi.fn(async () => true),
+		stopController: new AbortController(),
 		...over,
 	}
 }
@@ -32,6 +33,8 @@ describe("runAbortTask", () => {
 		await runAbortTask(host as never, false)
 
 		expect(host.abort).toBe(true)
+		// ツールが起動した子プロセス（ripgrep）へ渡した信号も中断する。
+		expect(host.stopController.signal.aborted).toBe(true)
 		expect(host.abandoned).toBe(false)
 		expect(host.graceRetry.resetAll).toHaveBeenCalled()
 		expect(host.tokenUsageTracker.emitFinal).toHaveBeenCalled()

@@ -41,6 +41,7 @@ function makeDeps(overrides: { abort?: boolean; askResponse?: string } = {}) {
 			api: { getModel: () => ({ id: "m", info: { contextWindow: 100000 } }) },
 			apiConfiguration: {},
 			taskId: "task-1",
+			stopController: new AbortController(),
 			instanceId: "inst-1",
 			abort: overrides.abort ?? false,
 			cwd: "/cwd",

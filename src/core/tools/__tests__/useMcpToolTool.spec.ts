@@ -637,7 +637,13 @@ describe("useMcpToolTool", () => {
 			expect(mockTask.say).toHaveBeenCalledWith("mcp_server_request_started")
 
 			// The original tool name (with hyphens) should be passed to callTool
-			expect(callToolMock).toHaveBeenCalledWith("test-server", "get-user-profile", {})
+			expect(callToolMock).toHaveBeenCalledWith(
+				"test-server",
+				"get-user-profile",
+				{},
+				undefined,
+				mockTask.stopController!.signal,
+			)
 		})
 	})
 
@@ -989,7 +995,7 @@ describe("useMcpToolTool - 検証フォールバック/結果整形/無効ツー
 
 		expect(errSpy).toHaveBeenCalledWith("Error validating MCP tool existence:", expect.any(Error))
 		expect(askApproval).toHaveBeenCalled()
-		expect(callTool).toHaveBeenCalledWith("srv", "tool", { a: 1 })
+		expect(callTool).toHaveBeenCalledWith("srv", "tool", { a: 1 }, undefined, task.stopController.signal)
 		errSpy.mockRestore()
 	})
 
@@ -1056,7 +1062,8 @@ describe("useMcpToolTool - 検証フォールバック/結果整形/無効ツー
 		await useMcpToolTool.execute(makeBlock("srv", "tool", {}).nativeArgs as any, task, cbs())
 
 		expect(task.say).toHaveBeenCalledWith("mcp_server_request_started")
-		expect(callTool).toHaveBeenCalledWith("srv", "tool", {})
+		// 停止の信号を渡す。止めたら MCP サーバーへ取り消しが届く。
+		expect(callTool).toHaveBeenCalledWith("srv", "tool", {}, undefined, task.stopController.signal)
 	})
 
 	it("partial: server_name/tool_name が未定義でも空文字で ask を組み立てる", async () => {

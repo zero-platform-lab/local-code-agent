@@ -341,8 +341,8 @@ describe("regexSearchFiles - spawn に渡る argv", () => {
 				binName,
 			),
 		)
-		// **シェルを介さない**：spawn の第 3 引数を渡していない＝ shell:false。
-		expect(rg.runs[0].options).toBeUndefined()
+		// **シェルを介さない**：spawn の第 3 引数に shell を指定していない＝ shell:false。
+		expect(rg.runs[0].options).toStrictEqual({ signal: undefined })
 	})
 
 	it("**glob 付きの argv を全件で固定する（--glob は --context より前）**", async () => {

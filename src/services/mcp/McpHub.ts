@@ -879,6 +879,7 @@ export class McpHub {
 		toolName: string,
 		toolArguments?: Record<string, unknown>,
 		source?: "global" | "project",
+		signal?: AbortSignal,
 	): Promise<McpToolCallResponse> {
 		const connection = this.connectionStore.find(serverName, source)
 		if (!connection || connection.type !== "connected") {
@@ -890,7 +891,7 @@ export class McpHub {
 			throw new Error(`Server "${serverName}" is disabled and cannot be used`)
 		}
 
-		return await requestToolCall(connection, toolName, toolArguments)
+		return await requestToolCall(connection, toolName, toolArguments, signal)
 	}
 
 	/**

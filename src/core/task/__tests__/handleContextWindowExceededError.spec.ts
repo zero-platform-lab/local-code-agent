@@ -46,6 +46,7 @@ function makeDeps() {
 			api,
 			apiConfiguration: {},
 			taskId: "task-1",
+			stopController: new AbortController(),
 			cwd: "/cwd",
 			rooIgnoreController: undefined,
 			messageStore: { apiConversationHistory: history },

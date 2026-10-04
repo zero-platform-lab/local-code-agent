@@ -100,6 +100,7 @@ export async function requestToolCall(
 	connection: ConnectedMcpConnection,
 	toolName: string,
 	toolArguments?: Record<string, unknown>,
+	signal?: AbortSignal,
 ): Promise<McpToolCallResponse> {
 	let timeout: number
 	try {
@@ -122,6 +123,8 @@ export async function requestToolCall(
 		CallToolResultSchema,
 		{
 			timeout,
+			// タスクの停止で、サーバーへ取り消し（notifications/cancelled）を送り、待つのをやめる。
+			signal,
 		},
 	)
 }

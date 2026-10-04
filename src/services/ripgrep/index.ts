@@ -171,9 +171,10 @@ export async function getBinPath(vscodeAppRoot: string): Promise<string | undefi
 	return getBinPathFromEnv()
 }
 
-async function execRipgrep(bin: string, args: string[]): Promise<string> {
+async function execRipgrep(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
 	return new Promise((resolve, reject) => {
-		const rgProcess = childProcess.spawn(bin, args)
+		// signal で、タスクの停止とともに ripgrep を止める。大きなフォルダでは長く動く。
+		const rgProcess = childProcess.spawn(bin, args, { signal })
 		// cross-platform alternative to head, which is ripgrep author's recommendation for limiting output.
 		const rl = readline.createInterface({
 			input: rgProcess.stdout,
@@ -217,6 +218,7 @@ export async function regexSearchFiles(
 	regex: string,
 	filePattern?: string,
 	rooIgnoreController?: AgentIgnoreController,
+	signal?: AbortSignal,
 ): Promise<string> {
 	const vscodeAppRoot = vscode.env.appRoot
 	const rgPath = await getBinPath(vscodeAppRoot)
@@ -237,7 +239,7 @@ export async function regexSearchFiles(
 
 	let output: string
 	try {
-		output = await execRipgrep(rgPath, args)
+		output = await execRipgrep(rgPath, args, signal)
 	} catch (error) {
 		console.error("Error executing ripgrep:", error)
 		return "No results found"

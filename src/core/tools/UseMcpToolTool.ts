@@ -26,6 +26,8 @@ interface McpHubLike {
 		serverName: string,
 		toolName: string,
 		toolArguments?: Record<string, unknown>,
+		source?: "global" | "project",
+		signal?: AbortSignal,
 	): Promise<McpToolCallResponse>
 }
 
@@ -41,6 +43,8 @@ interface UseMcpToolHost extends ToolTaskContext, ToolTaskSay {
 	}
 	readonly askState: { lastMessageTs?: number }
 	readonly providerRef: WeakRef<UseMcpToolProviderLike>
+	/** 停止で MCP の呼び出しを取り消すための信号。 */
+	readonly stopController: AbortController
 }
 
 type ValidationResult =
@@ -337,7 +341,12 @@ export class UseMcpToolTool extends BaseTool<"use_mcp_tool"> {
 			toolName,
 		})
 
-		const toolResult = await task.providerRef.deref()?.getMcpHub()?.callTool(serverName, toolName, parsedArguments)
+		// 停止の信号を渡す。渡さないと、止めた後もサーバーの処理と、その応答を待つ時間
+		// （既定で 60 秒）が残る。
+		const toolResult = await task.providerRef
+			.deref()
+			?.getMcpHub()
+			?.callTool(serverName, toolName, parsedArguments, undefined, task.stopController.signal)
 
 		let toolResultPretty = "(No response)"
 		let images: string[] = []

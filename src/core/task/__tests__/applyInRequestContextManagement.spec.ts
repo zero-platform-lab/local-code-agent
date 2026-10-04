@@ -37,6 +37,7 @@ function makeDeps(history: unknown[], api: ReturnType<typeof makeApi>) {
 			api,
 			apiConfiguration: {},
 			taskId: "task-1",
+			stopController: new AbortController(),
 			cwd: "/cwd",
 			rooIgnoreController: undefined,
 			messageStore: { apiConversationHistory: history },

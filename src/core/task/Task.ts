@@ -170,6 +170,12 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	providerRef: WeakRef<TaskProviderRef>
 	readonly globalStoragePath: string
 	abort: boolean = false
+	/**
+	 * 停止で中断される信号。ツールが起動する子プロセス（ripgrep・チェックポイントの git）へ
+	 * 渡し、停止で止める。停止したインスタンスは再利用しない（再開は新しいインスタンスで
+	 * 行う）ので、1 度きりでよい。
+	 */
+	readonly stopController = new AbortController()
 
 	// TaskStatus + ask 系状態は AskState 集約（idleAsk/resumableAsk/interactiveAsk +
 	// askResponse/askResponseText/askResponseImages + lastMessageTs）。

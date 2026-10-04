@@ -44,6 +44,25 @@ const extras: ExtensionStateExtras = {
 }
 
 describe("buildExtensionState", () => {
+	it("チャットの文字は、Copilot と同じ VS Code の設定 chat.fontSize / chat.fontFamily から読む", async () => {
+		const vscode = await import("vscode")
+		vi.mocked(vscode.workspace.getConfiguration).mockImplementation(
+			(section?: string) =>
+				({
+					get: (key: string) =>
+						section === "chat"
+							? ({ fontSize: 12, fontFamily: "Noto Sans JP" } as Record<string, unknown>)[key]
+							: false,
+				}) as never,
+		)
+
+		const result = buildExtensionState({ apiConfiguration: {} } as never, extras)
+
+		expect(result.chatFontSize).toBe(12)
+		expect(result.chatFontFamily).toBe("Noto Sans JP")
+		vi.mocked(vscode.workspace.getConfiguration).mockImplementation(() => ({ get: vi.fn(() => false) }) as never)
+	})
+
 	it("未設定のフィールドは既定値へ落とす", () => {
 		const result = buildExtensionState({ apiConfiguration: {} } as never, extras)
 

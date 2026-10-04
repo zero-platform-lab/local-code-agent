@@ -3,7 +3,7 @@
 		"manual": "手動",
 		"autoEdit": "自動編集",
 		"auto": "自動",
-		"autopilot": "オートパイロット",
+		"autopilot": "Autopilot",
 		"plan": "計画",
 		"tooltip": "自律モード: {{mode}}。クリックで選ぶ（Ctrl+Shift+A で次へ切替）",
 		"title": "自律モード",

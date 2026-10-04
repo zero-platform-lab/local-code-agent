@@ -28,8 +28,9 @@
 	--font-sans: var(--vscode-font-family), system-ui, sans-serif;
 	--font-mono: var(--vscode-editor-font-family), ui-monospace, monospace;
 
-	--text-xs: calc(var(--vscode-font-size) * 0.85);
-	--text-sm: calc(var(--vscode-font-size) * 0.9);
+	/* 補足の文字の比率は、Copilot のチャット（VS Code 本体）の body-xs / body-s に合わせる。 */
+	--text-xs: calc(var(--vscode-font-size) * 0.846);
+	--text-sm: calc(var(--vscode-font-size) * 0.923);
 	--text-base: var(--vscode-font-size);
 	--text-lg: calc(var(--vscode-font-size) * 1.1);
 

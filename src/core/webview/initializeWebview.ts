@@ -29,6 +29,7 @@ export interface InitializeWebviewHost {
 	disposables: vscode.Disposable[]
 	getState(): Promise<Record<string, unknown>>
 	postMessageToWebview(message: ExtensionMessage): Promise<unknown>
+	postStateToWebview(): Promise<unknown>
 	setWebviewMessageListener(webview: vscode.Webview): void
 	updateCodeIndexStatusSubscription(): void
 	clearWebviewResources(): void
@@ -149,12 +150,7 @@ export async function initializeWebview(
 	)
 
 	// Listen for when color changes
-	const configDisposable = vscode.workspace.onDidChangeConfiguration(async (e) => {
-		if (e && e.affectsConfiguration("workbench.colorTheme")) {
-			// Sends latest theme name to webview
-			await host.postMessageToWebview({ type: "theme", text: JSON.stringify(await getTheme()) })
-		}
-	})
+	const configDisposable = vscode.workspace.onDidChangeConfiguration((e) => onConfigurationChanged(host, e))
 	host.webviewDisposables.push(configDisposable)
 
 	// If the extension is starting a new session, clear previous task state.
@@ -162,5 +158,25 @@ export async function initializeWebview(
 	const currentTask = host.getCurrentTask()
 	if (!currentTask || currentTask.abandoned || currentTask.abort) {
 		await host.removeClineFromStack()
+	}
+}
+
+/**
+ * VS Code の設定が変わったときに、画面へ知らせる。
+ *
+ * - 配色（`workbench.colorTheme`）：配色の名前を送る。
+ * - チャットの文字（`chat.fontSize` / `chat.fontFamily`。Copilot と同じ設定）：状態を
+ *   送り直す。画面は状態の `chatFontSize` / `chatFontFamily` で文字を決める。
+ */
+export async function onConfigurationChanged(
+	host: Pick<InitializeWebviewHost, "postMessageToWebview" | "postStateToWebview">,
+	e: vscode.ConfigurationChangeEvent | undefined,
+): Promise<void> {
+	if (e && e.affectsConfiguration("workbench.colorTheme")) {
+		// Sends latest theme name to webview
+		await host.postMessageToWebview({ type: "theme", text: JSON.stringify(await getTheme()) })
+	}
+	if (e && (e.affectsConfiguration("chat.fontSize") || e.affectsConfiguration("chat.fontFamily"))) {
+		await host.postStateToWebview()
 	}
 }

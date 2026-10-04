@@ -84,11 +84,12 @@ const StyledMarkdown = styled.div`
 
 	font-size: var(--vscode-font-size, 13px);
 
+	/* 行の高さは Copilot のチャット（VS Code 本体）と同じ 1.5 倍にする。 */
 	p,
 	li,
 	ol,
 	ul {
-		line-height: 1.35em;
+		line-height: 1.5em;
 	}
 
 	li {
@@ -173,15 +174,13 @@ const StyledMarkdown = styled.div`
 	}
 
 	/* Table styles for remark-gfm */
-	/* 縞は付けず、行の間に細い線だけを引く。狭いサイドバーで明るい行が目立ちすぎていた。
+	/* 表は Copilot のチャット（VS Code 本体）に合わせる: 幅いっぱい、四方に枠線、余白 4px 6px。
 	   列の幅は中身に合わせる（auto）。以前は均等な幅（fixed）で、コマンドの列が狭く、
 	   \`pnpm ci:local --\` / \`strict\` のように細かく折り返されていた。 */
-	/* 表は本文より少し小さくする。狭いサイドバーで列が収まりやすくなる。 */
 	table {
-		font-size: 0.9em;
 		border-collapse: collapse;
 		margin: 0.5em 0;
-		width: auto;
+		width: 100%;
 		table-layout: auto;
 	}
 
@@ -193,12 +192,10 @@ const StyledMarkdown = styled.div`
 
 	th,
 	td {
-		border: none;
-		border-bottom: 1px solid var(--vscode-panel-border);
-		padding: 4px 8px;
+		border: 1px solid var(--vscode-chat-requestBorder, var(--vscode-panel-border));
+		padding: 4px 6px;
 		text-align: left;
 		vertical-align: top;
-		min-width: 4em;
 	}
 
 	td code .code-word {
@@ -210,7 +207,6 @@ const StyledMarkdown = styled.div`
 		font-weight: 600;
 		color: var(--vscode-foreground);
 		white-space: nowrap;
-		border-bottom-color: var(--vscode-descriptionForeground);
 	}
 `
 

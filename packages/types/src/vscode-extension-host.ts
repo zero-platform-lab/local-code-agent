@@ -302,6 +302,13 @@ export type ExtensionState = Pick<
 	apiModelId?: string
 	mcpServers?: McpServer[]
 	debug?: boolean
+	/**
+	 * VS Code の設定 `chat.fontSize` / `chat.fontFamily`。GitHub Copilot のチャットと同じ
+	 * 設定に従い、1 か所で両方の文字を揃えられるようにする。`chatFontFamily` の
+	 * `"default"` は VS Code の書体のまま、という意味である。
+	 */
+	chatFontSize?: number
+	chatFontFamily?: string
 
 	/**
 	 * Monotonically increasing sequence number for clineMessages state pushes.

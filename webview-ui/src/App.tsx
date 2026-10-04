@@ -8,6 +8,7 @@ import TranslationProvider from "./i18n/TranslationContext"
 import { vscode } from "./utils/vscode"
 import { initializeSourceMaps, exposeSourceMapsForDebugging } from "./utils/sourceMapInitializer"
 import { forwardErrorsToExtension } from "./utils/forwardErrorsToExtension"
+import { applyChatFont } from "./utils/chatFont"
 import { ExtensionStateContextProvider, useExtensionState } from "./context/ExtensionStateContext"
 import ChatView, { ChatViewRef } from "./components/chat/ChatView"
 import HistoryView from "./components/history/HistoryView"
@@ -52,7 +53,12 @@ const tabsByMessageAction: Partial<Record<NonNullable<ExtensionMessage["action"]
 }
 
 const App = () => {
-	const { didHydrateState, renderContext } = useExtensionState()
+	const { didHydrateState, renderContext, chatFontSize, chatFontFamily } = useExtensionState()
+
+	// チャットの文字を、Copilot と同じ VS Code の設定（chat.fontSize / chat.fontFamily）に合わせる。
+	useEffect(() => {
+		applyChatFont({ fontSize: chatFontSize, fontFamily: chatFontFamily })
+	}, [chatFontSize, chatFontFamily])
 
 	const [tab, setTab] = useState<Tab>("chat")
 

@@ -75,6 +75,20 @@ GitHub Copilot と同じ配置にする。この配置は VS Code の `1.106.0` 
 - 状態を送るたびに、バイト数と `clineMessages` の件数を記録し、`STATE_POST_WARN_BYTES`（5 MB）を
   超えたら警告を出す（`src/core/webview/webviewDiagnostics.ts`）。状態の送信はここ 1 か所に集めてある。
 
+### チャットの文字は、Copilot と同じ設定に従う
+
+文字の大きさと書体は、VS Code の設定 `chat.fontSize`（既定 13）と `chat.fontFamily`
+（既定 `"default"`：VS Code の書体のまま）に従う。GitHub Copilot のチャットも同じ設定に
+従うので、利用者は 1 か所で両方を揃えられる。拡張がこの 2 つを状態（`chatFontSize` /
+`chatFontFamily`）で送り、画面は `<body>` の `--vscode-font-size` /
+`--vscode-font-family` に入れる（`webview-ui/src/utils/chatFont.ts`）。画面の文字はどこも
+この 2 つの変数で決まるので、全体が従う。設定が変わると状態を送り直す
+（`onConfigurationChanged`）。
+
+行の高さ（1.5 倍）、補足の文字の比率（0.846 倍 / 0.923 倍）、表（幅いっぱい・四方の枠線）は
+Copilot のチャット（VS Code 本体の CSS）に合わせた。見出しの大きさと段落の間の余白は
+合わせていない。見出しは本文と同じ大きさにし、余白は詰める、と決めているためである。
+
 ### 配布する成果物は圧縮する
 
 圧縮しないと拡張ホストの読み込みが目に見えて遅くなる。配布ビルドの手順は、別の

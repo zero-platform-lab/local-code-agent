@@ -6,10 +6,6 @@ import App from "./App"
 import "../node_modules/@vscode/codicons/dist/codicon.css"
 
 import { getHighlighter } from "./utils/highlighter"
-import { applyChatFontSize } from "./utils/chatFontSize"
-
-// チャットの文字を VS Code の文字より 1px 小さくする（日本語は同じ大きさでも大きく見える）。
-applyChatFontSize()
 
 // Initialize Shiki early to hide initialization latency (async)
 getHighlighter().catch((error: Error) => console.error("Failed to initialize Shiki highlighter:", error))

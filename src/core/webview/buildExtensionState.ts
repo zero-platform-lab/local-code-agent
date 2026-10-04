@@ -198,5 +198,7 @@ export function buildExtensionState(state: StateForWebview, extras: ExtensionSta
 		includeCurrentCost: includeCurrentCost ?? true,
 		maxGitStatusFiles: maxGitStatusFiles ?? DEFAULT_MAX_GIT_STATUS_FILES,
 		debug: vscode.workspace.getConfiguration(Package.name).get<boolean>("debug", false),
+		chatFontSize: vscode.workspace.getConfiguration("chat").get<number>("fontSize"),
+		chatFontFamily: vscode.workspace.getConfiguration("chat").get<string>("fontFamily"),
 	}
 }

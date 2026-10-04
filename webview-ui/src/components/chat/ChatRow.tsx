@@ -100,7 +100,7 @@ const ChatRow = memo(
 		const prevHeightRef = useRef(0)
 
 		const [chatrow, { height }] = useSize(
-			<div className="px-[15px] py-[10px] pr-[6px]">
+			<div className="px-3 py-1.5 pr-[6px]">
 				<ChatRowContent {...props} />
 			</div>,
 		)
@@ -345,9 +345,9 @@ export const ChatRowContent = ({
 	const headerStyle: React.CSSProperties = {
 		display: "flex",
 		alignItems: "center",
-		gap: "10px",
+		gap: "6px",
 		cursor: "default",
-		marginBottom: "10px",
+		marginBottom: "4px",
 		wordBreak: "break-word",
 	}
 
@@ -428,7 +428,7 @@ export const ChatRowContent = ({
 										: t("chat:fileOperations.wantsToEdit")}
 							</span>
 						</div>
-						<div className="pl-6">
+						<div>
 							<CodeAccordion
 								path={tool.path}
 								code={unifiedDiff ?? tool.content ?? tool.diff ?? ""}
@@ -467,7 +467,7 @@ export const ChatRowContent = ({
 												})}
 							</span>
 						</div>
-						<div className="pl-6">
+						<div>
 							<CodeAccordion
 								path={tool.path}
 								code={unifiedDiff ?? tool.diff}
@@ -564,7 +564,7 @@ export const ChatRowContent = ({
 									: t("chat:fileOperations.didRead")}
 							</span>
 						</div>
-						<div className="pl-6">
+						<div>
 							<ToolUseBlock>
 								<ToolUseBlockHeader
 									className="group"
@@ -675,7 +675,7 @@ export const ChatRowContent = ({
 										: t("chat:directoryOperations.didViewTopLevel")}
 							</span>
 						</div>
-						<div className="pl-6">
+						<div>
 							<CodeAccordion
 								path={tool.path}
 								code={tool.content}
@@ -701,7 +701,7 @@ export const ChatRowContent = ({
 										: t("chat:directoryOperations.didViewRecursive")}
 							</span>
 						</div>
-						<div className="pl-6">
+						<div>
 							<CodeAccordion
 								path={tool.path}
 								code={tool.content}
@@ -741,7 +741,7 @@ export const ChatRowContent = ({
 								)}
 							</span>
 						</div>
-						<div className="pl-6">
+						<div>
 							<CodeAccordion
 								path={tool.path! + (tool.filePattern ? `/(${tool.filePattern})` : "")}
 								code={tool.content}
@@ -813,7 +813,7 @@ export const ChatRowContent = ({
 							{toolIcon("check-all")}
 							<span>{t("chat:subtasks.wantsToFinish")}</span>
 						</div>
-						<div className="text-muted-foreground pl-6">
+						<div className="text-muted-foreground">
 							<MarkdownBlock markdown={t("chat:subtasks.completionInstructions")} />
 						</div>
 					</>
@@ -1302,7 +1302,7 @@ export const ChatRowContent = ({
 											}}></span>
 										<span>{t("chat:slashCommand.didRun")}</span>
 									</div>
-									<div className="pl-6">
+									<div>
 										<ToolUseBlock>
 											<ToolUseBlockHeader
 												style={{
@@ -1562,7 +1562,7 @@ export const ChatRowContent = ({
 									{title}
 								</div>
 							)}
-							<div className="flex flex-col gap-2 ml-6">
+							<div className="flex flex-col gap-2">
 								<Markdown
 									markdown={message.partial === true ? message?.text : followUpData?.question}
 								/>

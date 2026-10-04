@@ -92,7 +92,7 @@ const StyledMarkdown = styled.div`
 	}
 
 	li {
-		margin: 0.5em 0;
+		margin: 0.25em 0;
 	}
 
 	ol,
@@ -119,7 +119,16 @@ const StyledMarkdown = styled.div`
 
 	p {
 		white-space: pre-wrap;
-		margin: 1em 0 0.25em;
+		margin: 0.6em 0 0.25em;
+	}
+
+	/* 応答の先頭と末尾には余白を付けない。行の間隔は ChatRow の外枠が持つ。 */
+	& > :first-child {
+		margin-top: 0;
+	}
+
+	& > :last-child {
+		margin-bottom: 0;
 	}
 
 	/* Prevent layout shifts during streaming */
@@ -279,7 +288,7 @@ export const markdownComponents = {
 
 		// Wrap CodeBlock in a div to ensure proper separation
 		return (
-			<div style={{ margin: "1em 0" }}>
+			<div style={{ margin: "0.5em 0" }}>
 				<CodeBlock source={codeString} language={language} />
 			</div>
 		)

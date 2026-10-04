@@ -39,6 +39,31 @@ function isEmptyText(message: ClineMessage): boolean {
 }
 
 /**
+ * 正常に終わった API リクエストの行か。
+ *
+ * 往復ごとに「APIリクエスト」の行が積み重なり、狭いサイドバーで場所を取っていた。
+ * 終わった要求は、費用（cost）が書き込まれ、中止（cancelReason）も途中の失敗
+ * （streamingFailedMessage）も無い。進行中（cost が無い）と、失敗・中止は出し続ける。
+ * 送信の前に失敗した場合（`ask: api_req_failed`）は cost が書き込まれないので、ここでは隠れない。
+ */
+function isFinishedApiRequest(message: ClineMessage): boolean {
+	if (message.say !== "api_req_started" || !message.text) {
+		return false
+	}
+
+	try {
+		const info = JSON.parse(message.text) as {
+			cost?: unknown
+			cancelReason?: unknown
+			streamingFailedMessage?: unknown
+		}
+		return info.cost !== undefined && info.cost !== null && !info.cancelReason && !info.streamingFailedMessage
+	} catch {
+		return false
+	}
+}
+
+/**
  * `checkpoint_saved` を隠すべきか。
  *
  * 2 通りある: 明示的に `suppressMessage` が立っている場合と、ユーザー発言に紐づく
@@ -88,6 +113,11 @@ export function selectVisibleMessages(messages: ClineMessage[], ctx: MessageVisi
 
 	return messages.filter((message) => {
 		if (isSuppressedCheckpoint(message, userMessageCheckpointHashes)) {
+			return false
+		}
+
+		// 一度出したかどうかに関わらず、終わった要求は隠す（進行中に出した行も、終われば消える）。
+		if (isFinishedApiRequest(message)) {
 			return false
 		}
 

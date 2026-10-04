@@ -1194,7 +1194,10 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 				)}
 
 				<div className="flex items-center gap-2">
-					<div className="flex items-center gap-2 min-w-0 overflow-clip flex-1">
+					{/* 幅が足りないときは折り返す。切り落とすと、末尾の自動承認の入口が見えなくなっていた。 */}
+					<div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 flex-1">
+						{/* 幅が足りないときは、役割モードを先に縮め、接続先の名前を残す（最小 72px）。
+						    どの接続先に送るかのほうが、役割より取り違えたときの影響が大きい。 */}
 						{/* 自律モードは権限そのものを決めるため、この行で最初に目に入る位置に置く。
 						    役割モードは組み込みが code の 1 件だけで、カスタムモードが定義されて
 						    いなければ選択肢が 1 つしかないため、その場合は表示しない。 */}
@@ -1204,7 +1207,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 								value={mode}
 								title={t("chat:selectMode")}
 								onChange={handleModeChange}
-								triggerClassName="text-ellipsis overflow-hidden flex-shrink-0"
+								triggerClassName="min-w-[28px] text-ellipsis overflow-hidden flex-shrink"
 								modeShortcutText={modeShortcutText}
 								customModePrompts={customModePrompts}
 							/>
@@ -1215,14 +1218,15 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 							disabled={selectApiConfigDisabled}
 							title={t("chat:selectApiConfig")}
 							onChange={handleApiConfigChange}
-							triggerClassName="min-w-[28px] text-ellipsis overflow-hidden flex-shrink"
+							triggerClassName="min-w-[72px] text-ellipsis overflow-hidden flex-shrink"
 							listApiConfigMeta={listApiConfigMeta || []}
 							pinnedApiConfigs={pinnedApiConfigs}
 							togglePinnedApiConfig={togglePinnedApiConfig}
 							lockApiConfigAcrossModes={!!lockApiConfigAcrossModes}
 							onToggleLockApiConfig={handleToggleLockApiConfig}
 						/>
-						<AutoApproveDropdown triggerClassName="min-w-[28px] text-ellipsis overflow-hidden flex-shrink" />
+						{/* 自動承認の設定を開く入口。縮めると枠の外へ押し出されて消えるので、縮めない。 */}
+						<AutoApproveDropdown triggerClassName="flex-shrink-0" />
 					</div>
 					<div className={cn("flex flex-shrink-0 items-center gap-0.5 h-5 leading-none", "pr-2")}>
 						{!isEditMode ? <SecretModeToggle /> : null}

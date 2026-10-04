@@ -26,7 +26,11 @@ LLM がワークスペースの中身を知るための経路である。読み�
 
 ## 方式
 
-検索は VS Code に同梱される ripgrep を使う。構造の解析は tree-sitter による
+検索は ripgrep を使う。platform 別の VSIX には、その platform の ripgrep を同梱する
+（`dist/bin/`。`@openai-agent/build` の `copyRipgrep`）。探す順は、拡張に同梱 → VS Code に同梱 →
+PATH である（`src/services/ripgrep/index.ts` の `getBinPath`）。Remote SSH の VS Code Server は
+ripgrep を持たないので、VS Code に同梱のものを頼るとリモートで検索が毎回失敗していた。
+同梱の無い universal 版の VSIX は、VS Code に同梱のものと PATH を探す。構造の解析は tree-sitter による
 （対応する言語は `README.md` に一覧がある）。
 
 ### 除外は 1 か所で判定し、すべての経路から呼ぶ

@@ -90,4 +90,16 @@ function buildOne(target) {
 	}
 
 	console.log(`\n確認: ${target} の実行の仕組みだけが入っている。`)
+
+	// **検索に使う ripgrep も、指定した platform のものかを確かめる。** 入っていないと、
+	// リモートの VS Code Server（ripgrep を持たない）で検索が毎回失敗する。
+	const rgName = target.startsWith("win32-") ? "rg.exe" : "rg"
+	const otherName = rgName === "rg" ? "rg.exe" : "rg"
+	const rgDir = path.join(here, "dist", "bin")
+	if (!existsSync(path.join(rgDir, rgName)) || existsSync(path.join(rgDir, otherName))) {
+		console.error(`\n${rgDir} に ${target} の ${rgName} だけが入っていない。`)
+		process.exit(1)
+	}
+
+	console.log(`確認: ${target} の ripgrep（${rgName}）が入っている。`)
 }

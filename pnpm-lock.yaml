@@ -586,6 +586,9 @@ importers:
       '@vitest/coverage-v8':
         specifier: 4.1.11
         version: 4.1.11(vitest@4.1.11)
+      '@vscode/ripgrep-universal':
+        specifier: 1.18.0
+        version: 1.18.0
       '@vscode/test-electron':
         specifier: ^2.5.2
         version: 2.5.2
@@ -3365,6 +3368,9 @@ packages:
 
   '@vscode/codicons@0.0.36':
     resolution: {integrity: sha512-wsNOvNMMJ2BY8rC2N2MNBG7yOowV3ov8KlvUE/AiVUlHKTfWsw3OgAOQduX7h0Un6GssKD3aoTVH+TF3DSQwKQ==}
+
+  '@vscode/ripgrep-universal@1.18.0':
+    resolution: {integrity: sha512-kgrAVy1L/v/8erAjo+I720ifTf7o4rvYUwgsuEu97XAEBtPT9sk3HhcSgFpxMydvNmwdJtXo9/AVee7JjocTrg==}
 
   '@vscode/test-cli@0.0.11':
     resolution: {integrity: sha512-qO332yvzFqGhBMJrp6TdwbIydiHgCtxXc2Nl6M58mbH/Z+0CyLR76Jzv4YWPEthhrARprzCRJUqzFvTHFhTj7Q==}
@@ -11355,7 +11361,7 @@ snapshots:
       obug: 2.1.4
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 4.1.11(@types/node@20.17.57)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(jsdom@26.1.0)(vite@8.1.5(@types/node@20.17.57)(esbuild@0.25.9)(jiti@2.4.2)(terser@5.47.1)(tsx@4.19.4)(yaml@2.9.0))
+      vitest: 4.1.11(@types/node@20.17.50)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(jsdom@26.1.0)(vite@8.1.5(@types/node@20.17.50)(esbuild@0.25.9)(jiti@2.4.2)(terser@5.47.1)(tsx@4.19.4)(yaml@2.9.0))
 
   '@vitest/expect@4.1.11':
     dependencies:
@@ -11417,7 +11423,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.0
-      vitest: 4.1.11(@types/node@20.17.57)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(jsdom@26.1.0)(vite@8.1.5(@types/node@20.17.57)(esbuild@0.25.9)(jiti@2.4.2)(terser@5.47.1)(tsx@4.19.4)(yaml@2.9.0))
+      vitest: 4.1.11(@types/node@20.17.50)(@vitest/coverage-v8@4.1.11)(@vitest/ui@4.1.11)(jsdom@26.1.0)(vite@8.1.5(@types/node@20.17.50)(esbuild@0.25.9)(jiti@2.4.2)(terser@5.47.1)(tsx@4.19.4)(yaml@2.9.0))
 
   '@vitest/utils@4.1.11':
     dependencies:
@@ -11426,6 +11432,8 @@ snapshots:
       tinyrainbow: 3.2.0
 
   '@vscode/codicons@0.0.36': {}
+
+  '@vscode/ripgrep-universal@1.18.0': {}
 
   '@vscode/test-cli@0.0.11':
     dependencies:

@@ -10,6 +10,7 @@ import {
 	copyWasms,
 	copyLocales,
 	piiRuntimeBundle,
+	ripgrepBundle,
 	bundleTarget,
 	setupLocaleWatcher,
 } from "@openai-agent/build"
@@ -69,6 +70,8 @@ async function main() {
 
 	// 第 2 層の設定は 1 か所から取る。2 つの束ね方でずれないようにするためである。
 	const pii = piiRuntimeBundle({ srcDir, distDir, target, watch })
+	// 検索に使う ripgrep。リモートの VS Code Server には入っていないので、拡張に入れる。
+	const ripgrep = ripgrepBundle({ srcDir, distDir, target, watch })
 
 	if (fs.existsSync(distDir)) {
 		console.log(`[${name}] Cleaning dist directory: ${distDir}`)
@@ -103,6 +106,7 @@ async function main() {
 			},
 		},
 		pii.plugin,
+		ripgrep.plugin,
 		{
 			name: "copyLocales",
 			setup(build) {

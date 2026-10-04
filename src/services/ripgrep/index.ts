@@ -1,12 +1,11 @@
 import * as childProcess from "child_process"
-import * as os from "os"
+import { chmod } from "fs/promises"
 import * as path from "path"
 import * as readline from "readline"
 
 import * as vscode from "vscode"
 
 import { AgentIgnoreController } from "../../core/ignore/AgentIgnoreController"
-import { Package } from "../../shared/package"
 import { fileExistsAtPath } from "../../utils/fs"
 /*
 This file provides functionality to perform regex searches on files using ripgrep.
@@ -126,32 +125,39 @@ async function getBinPathFromEnv(): Promise<string | undefined> {
 }
 
 /**
- * 設定 `ripgrepPath` に書かれた ripgrep のパス。空なら undefined。先頭の `~` はホームに読み替える。
+ * 拡張に同梱した ripgrep を使えるようにして、そのパスを返す。無ければ undefined。
  *
- * VS Code の配布によっては、同梱の ripgrep の置き場所が下の候補と合わず、検索が毎回失敗する。
- * そのときに利用者が実行ファイルを直接指せるようにする。
+ * 束ねたあとの `extension.js` は `dist/` にあり、ripgrep は `dist/bin/` に写してある
+ * （`@openai-agent/build` の `copyRipgrep`）。VSIX を展開したときに実行権限が落ちることが
+ * あるので、Windows 以外では付け直す。付けられなければ使わない。
  */
-function configuredBinPath(): string | undefined {
-	const value = vscode.workspace.getConfiguration(Package.name).get<string>("ripgrepPath")?.trim()
-	if (!value) {
+async function extensionBinPath(platform: NodeJS.Platform = process.platform): Promise<string | undefined> {
+	const file = path.join(__dirname, "bin", binName)
+	if (!(await fileExistsAtPath(file))) {
 		return undefined
 	}
-	return value.startsWith("~") ? path.join(os.homedir(), value.slice(1)) : value
+	if (platform !== "win32") {
+		try {
+			await chmod(file, 0o755)
+		} catch (error) {
+			console.warn(`[ripgrep] cannot make the bundled ripgrep executable: ${String(error)}`)
+			return undefined
+		}
+	}
+	return file
 }
 
 /**
- * ripgrep の実行ファイルを探す。設定 `ripgrepPath` → VS Code 同梱 → PATH の順。
+ * ripgrep の実行ファイルを探す。拡張に同梱 → VS Code 同梱 → PATH の順。
  *
- * 設定のパスにファイルが無ければ、警告を出して自動の探索に戻る。打ち間違いで検索を
- * すべて止めないためである。
+ * 拡張に同梱したものを VS Code 同梱より先に見る。Remote SSH の VS Code Server には
+ * ripgrep が入っておらず、VS Code 同梱を頼るとリモートで検索が毎回失敗した。
+ * 同梱の無い universal 版の VSIX は、VS Code 同梱と PATH を探す。
  */
 export async function getBinPath(vscodeAppRoot: string): Promise<string | undefined> {
-	const configured = configuredBinPath()
-	if (configured) {
-		if (await fileExistsAtPath(configured)) {
-			return configured
-		}
-		console.warn(`[ripgrep] ${Package.name}.ripgrepPath "${configured}" not found; falling back to auto-detection`)
+	const bundledWithExtension = await extensionBinPath()
+	if (bundledWithExtension) {
+		return bundledWithExtension
 	}
 
 	for (const pkgFolder of bundledBinFolders()) {
@@ -216,9 +222,7 @@ export async function regexSearchFiles(
 	const rgPath = await getBinPath(vscodeAppRoot)
 
 	if (!rgPath) {
-		throw new Error(
-			`Could not find ripgrep binary. Set "${Package.name}.ripgrepPath" to the path of the rg executable.`,
-		)
+		throw new Error("Could not find ripgrep binary. Install ripgrep (rg) on PATH.")
 	}
 
 	const args = ["--json", "-e", regex]

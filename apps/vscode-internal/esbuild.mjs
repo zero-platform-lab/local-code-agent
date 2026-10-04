@@ -8,6 +8,7 @@ import {
 	copyPaths,
 	copyWasms,
 	piiRuntimeBundle,
+	ripgrepBundle,
 	bundleTarget,
 	generatePackageJson,
 } from "@openai-agent/build"
@@ -66,6 +67,8 @@ async function main() {
 
 	// 第 2 層の設定は 1 か所から取る。2 つの束ね方でずれないようにするためである。
 	const pii = piiRuntimeBundle({ srcDir, distDir, target })
+	// 検索に使う ripgrep。リモートの VS Code Server には入っていないので、拡張に入れる。
+	const ripgrep = ripgrepBundle({ srcDir, distDir, target })
 
 	console.log(`[${name}] srcDir: ${srcDir}`)
 	console.log(`[${name}] buildDir: ${buildDir}`)
@@ -171,6 +174,7 @@ async function main() {
 			},
 		},
 		pii.plugin,
+		ripgrep.plugin,
 		{
 			name: "copyLocales",
 			setup(build) {

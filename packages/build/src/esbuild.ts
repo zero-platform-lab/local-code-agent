@@ -381,8 +381,10 @@ export function copyOnnxRuntime(srcDir: string, distDir: string, target?: string
 	}
 
 	// `onnxruntime-node` が実行時に要求する。型と少量の JavaScript だけである。
-	copyPackage(roots.common, path.join(dest, "onnxruntime-common"), (relative) =>
-		relative.startsWith("dist/") || relative === "package.json",
+	copyPackage(
+		roots.common,
+		path.join(dest, "onnxruntime-common"),
+		(relative) => relative.startsWith("dist/") || relative === "package.json",
 	)
 
 	console.log(`[copyOnnxRuntime] Copied onnxruntime for ${platform}-${arch} to ${dest}`)
@@ -475,6 +477,70 @@ export function piiRuntimeBundle(options: {
 					// `dist` は毎回消えるので、監視でも 1 回目は要る。
 					const binding = path.join(distDir, "node_modules", "onnxruntime-node", "bin")
 					if (!watch || !fs.existsSync(binding)) copyOnnxRuntime(srcDir, distDir, target)
+				})
+			},
+		},
+	}
+}
+
+/**
+ * 検索に使う ripgrep を、配る先の platform のものだけ `dist/bin/` へ写す。
+ *
+ * **なぜ同梱するか。** 拡張は VS Code に同梱の ripgrep を探して使っていた。ところが
+ * Remote SSH の VS Code Server には ripgrep が入っておらず、リモートで動く拡張は
+ * 「Could not find ripgrep binary」で検索が毎回失敗した。拡張に入れておけば、
+ * VS Code の配布に左右されない。
+ *
+ * **全 platform 分を持つ `@vscode/ripgrep-universal` から 1 つだけ写す。** 1 つ 5 MB 前後。
+ *
+ * @param target 配る先。`linux-x64` の形。省略すると、いま動いている環境に合わせる
+ */
+export function copyRipgrep(srcDir: string, distDir: string, target?: string): void {
+	// `universal` は platform を絞れないので入れない。実行時は VS Code 同梱と PATH を探す。
+	if (target === "universal") {
+		console.log("[copyRipgrep] universal のため ripgrep を入れない（VS Code 同梱と PATH を探す）")
+		return
+	}
+
+	const platformDir = target ?? `${process.platform}-${process.arch}`
+	const binName = platformDir.startsWith("win32-") ? "rg.exe" : "rg"
+
+	const req = createRequire(path.join(srcDir, "package.json"))
+	const root = packageRoot(req.resolve("@vscode/ripgrep-universal"), "@vscode/ripgrep-universal")
+	const from = path.join(root, "bin", platformDir, binName)
+
+	// **失敗を握り潰さない。** 写せないまま配ると、リモートで検索が黙って動かない。
+	if (!fs.existsSync(from)) {
+		throw new Error(`${platformDir} の ripgrep が ${root} に無い。platform の名前が合っていない。`)
+	}
+
+	const dest = path.join(distDir, "bin")
+	fs.mkdirSync(dest, { recursive: true })
+	fs.copyFileSync(from, path.join(dest, binName))
+	// 実行権限は VSIX を展開したときに落ちることがある。実行時にも付け直す（ripgrep/index.ts）。
+	fs.chmodSync(path.join(dest, binName), 0o755)
+	// ripgrep は MIT。実行ファイルと一緒に許諾を置く。
+	fs.copyFileSync(path.join(root, "LICENSE"), path.join(dest, "LICENSE-ripgrep"))
+
+	console.log(`[copyRipgrep] Copied ripgrep for ${platformDir} to ${dest}`)
+}
+
+/**
+ * ripgrep の同梱のために、束ね方へ足すもの。`piiRuntimeBundle` と同じく、2 つの束ね方
+ * （`src/esbuild.mjs` と `apps/vscode-internal/esbuild.mjs`）の両方がこれを呼ぶ。
+ */
+export function ripgrepBundle(options: { srcDir: string; distDir: string; target?: string; watch?: boolean }): {
+	plugin: { name: string; setup: (build: { onEnd: (fn: () => void) => void }) => void }
+} {
+	const { srcDir, distDir, target, watch } = options
+
+	return {
+		plugin: {
+			name: "copyRipgrep",
+			setup(build) {
+				build.onEnd(() => {
+					// `dist` は毎回消えるので、監視でも 1 回目は要る。
+					if (!watch || !fs.existsSync(path.join(distDir, "bin"))) copyRipgrep(srcDir, distDir, target)
 				})
 			},
 		},

@@ -207,9 +207,7 @@ export const ErrorRow = memo(
 						onClick={handleToggleExpand}>
 						<div className="flex items-center gap-2 flex-grow  text-vscode-errorForeground">
 							<MessageCircleWarning className="w-4" />
-							<span className="text-vscode-errorForeground font-bold grow cursor-pointer">
-								{errorTitle}
-							</span>
+							<span className="text-vscode-errorForeground grow cursor-pointer">{errorTitle}</span>
 						</div>
 						<div className="flex items-center transition-opacity opacity-0 group-hover:opacity-100">
 							{showCopyButton && (
@@ -239,7 +237,7 @@ export const ErrorRow = memo(
 					{errorTitle && (
 						<div className={headerClassName || "flex items-center justify-between gap-2 break-words"}>
 							<MessageCircleWarning className="w-4 text-vscode-errorForeground" />
-							<span className="font-bold grow cursor-default">{errorTitle}</span>
+							<span className="grow cursor-default">{errorTitle}</span>
 							<div className="flex items-center gap-2">
 								{docsURL && (
 									<a

@@ -228,7 +228,6 @@ export const ChatRowContent = ({
 
 	const normalColor = "var(--vscode-foreground)"
 	const errorColor = "var(--vscode-errorForeground)"
-	const successColor = "var(--vscode-charts-green)"
 	const cancelledColor = "var(--vscode-descriptionForeground)"
 
 	const [icon, title] = useMemo(() => {
@@ -243,9 +242,7 @@ export const ChatRowContent = ({
 					) : (
 						<TerminalSquare className="size-4" aria-label="Terminal icon" />
 					),
-					<span style={{ color: normalColor, fontWeight: "bold" }}>
-						{t("chat:commandExecution.running")}
-					</span>,
+					<span style={{ color: normalColor }}>{t("chat:commandExecution.running")}</span>,
 				]
 			case "use_mcp_server":
 				const mcpServerUse = safeJsonParse<ClineAskUseMcpServer>(message.text)
@@ -260,7 +257,7 @@ export const ChatRowContent = ({
 							className="codicon codicon-server"
 							style={{ color: normalColor, marginBottom: "-1.5px" }}></span>
 					),
-					<span style={{ color: normalColor, fontWeight: "bold" }}>
+					<span style={{ color: normalColor }}>
 						{mcpServerUse.type === "use_mcp_tool"
 							? t("chat:mcp.wantsToUseTool", { serverName: mcpServerUse.serverName })
 							: t("chat:mcp.wantsToAccessResource", { serverName: mcpServerUse.serverName })}
@@ -268,10 +265,11 @@ export const ChatRowContent = ({
 				]
 			case "completion_result":
 				return [
+					// 完了は控えめに示す。本文はふつうの返答と同じ見た目にする。
 					<span
 						className="codicon codicon-check"
-						style={{ color: successColor, marginBottom: "-1.5px" }}></span>,
-					<span style={{ color: successColor, fontWeight: "bold" }}>{t("chat:taskCompleted")}</span>,
+						style={{ color: "var(--vscode-descriptionForeground)", marginBottom: "-1.5px" }}></span>,
+					<span className="text-sm text-vscode-descriptionForeground">{t("chat:taskCompleted")}</span>,
 				]
 			case "api_req_rate_limit_wait":
 				return []
@@ -311,13 +309,9 @@ export const ChatRowContent = ({
 					),
 					apiReqCancelReason !== null && apiReqCancelReason !== undefined ? (
 						apiReqCancelReason === "user_cancelled" ? (
-							<span style={{ color: normalColor, fontWeight: "bold" }}>
-								{t("chat:apiRequest.cancelled")}
-							</span>
+							<span style={{ color: normalColor }}>{t("chat:apiRequest.cancelled")}</span>
 						) : (
-							<span style={{ color: errorColor, fontWeight: "bold" }}>
-								{t("chat:apiRequest.streamingFailed")}
-							</span>
+							<span style={{ color: errorColor }}>{t("chat:apiRequest.streamingFailed")}</span>
 						)
 					) : cost !== null && cost !== undefined ? (
 						<span style={{ color: normalColor }}>{t("chat:apiRequest.title")}</span>
@@ -330,7 +324,7 @@ export const ChatRowContent = ({
 			case "followup":
 				return [
 					<MessageCircleQuestionMark className="w-4 shrink-0" aria-label="Question icon" />,
-					<span style={{ color: normalColor, fontWeight: "bold" }}>{t("chat:questions.hasQuestion")}</span>,
+					<span style={{ color: normalColor }}>{t("chat:questions.hasQuestion")}</span>,
 				]
 			default:
 				return [null, null]
@@ -407,9 +401,7 @@ export const ChatRowContent = ({
 						<>
 							<div style={headerStyle}>
 								<FileDiff className="w-4 shrink-0" aria-label="Batch diff icon" />
-								<span style={{ fontWeight: "bold" }}>
-									{t("chat:fileOperations.wantsToApplyBatchChanges")}
-								</span>
+								<span>{t("chat:fileOperations.wantsToApplyBatchChanges")}</span>
 							</div>
 							<BatchDiffApproval files={tool.batchDiffs} ts={message.ts} />
 						</>
@@ -428,7 +420,7 @@ export const ChatRowContent = ({
 							) : (
 								toolIcon("diff")
 							)}
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{tool.isProtected
 									? t("chat:fileOperations.wantsToEditProtected")
 									: tool.isOutsideWorkspace
@@ -463,7 +455,7 @@ export const ChatRowContent = ({
 							) : (
 								toolIcon("insert")
 							)}
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{tool.isProtected
 									? t("chat:fileOperations.wantsToEditProtected")
 									: tool.isOutsideWorkspace
@@ -493,7 +485,7 @@ export const ChatRowContent = ({
 				return (
 					<div style={headerStyle}>
 						{toolIcon("globe")}
-						<span style={{ fontWeight: "bold" }}>
+						<span>
 							<Trans
 								i18nKey="chat:webFetch.wantsToFetch"
 								components={{ code: <code></code> }}
@@ -507,7 +499,7 @@ export const ChatRowContent = ({
 				return (
 					<div style={headerStyle}>
 						{toolIcon("search")}
-						<span style={{ fontWeight: "bold" }}>
+						<span>
 							{tool.path ? (
 								<Trans
 									i18nKey="chat:codebaseSearch.wantsToSearchWithPath"
@@ -541,9 +533,7 @@ export const ChatRowContent = ({
 						<>
 							<div style={headerStyle}>
 								<Eye className="w-4 shrink-0" aria-label="View files icon" />
-								<span style={{ fontWeight: "bold" }}>
-									{t("chat:fileOperations.wantsToReadMultiple")}
-								</span>
+								<span>{t("chat:fileOperations.wantsToReadMultiple")}</span>
 							</div>
 							<BatchFilePermission
 								/* v8 ignore next -- 到達不能: この枝は tool.batchFiles が配列のときだけ描画される。型の都合で既定は残す */
@@ -562,7 +552,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							<FileCode2 className="w-4 shrink-0" aria-label="Read file icon" />
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{message.type === "ask"
 									? tool.isOutsideWorkspace
 										? t("chat:fileOperations.wantsToReadOutsideWorkspace")
@@ -607,7 +597,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							{toolIcon("book")}
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{message.type === "ask" ? t("chat:skill.wantsToLoad") : t("chat:skill.didLoad")}
 							</span>
 						</div>
@@ -675,7 +665,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							<ListTree className="w-4 shrink-0" aria-label="List files icon" />
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{message.type === "ask"
 									? tool.isOutsideWorkspace
 										? t("chat:directoryOperations.wantsToViewTopLevelOutsideWorkspace")
@@ -701,7 +691,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							<FolderTree className="w-4 shrink-0" aria-label="Folder tree icon" />
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{message.type === "ask"
 									? tool.isOutsideWorkspace
 										? t("chat:directoryOperations.wantsToViewRecursiveOutsideWorkspace")
@@ -727,7 +717,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							{toolIcon("search")}
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{message.type === "ask" ? (
 									<Trans
 										i18nKey={
@@ -791,7 +781,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							<Split className="size-4" />
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								<Trans
 									i18nKey="chat:subtasks.wantsToCreate"
 									components={{ code: <code>{tool.mode}</code> }}
@@ -821,7 +811,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							{toolIcon("check-all")}
-							<span style={{ fontWeight: "bold" }}>{t("chat:subtasks.wantsToFinish")}</span>
+							<span>{t("chat:subtasks.wantsToFinish")}</span>
 						</div>
 						<div className="text-muted-foreground pl-6">
 							<MarkdownBlock markdown={t("chat:subtasks.completionInstructions")} />
@@ -834,7 +824,7 @@ export const ChatRowContent = ({
 					<>
 						<div style={headerStyle}>
 							{toolIcon("play")}
-							<span style={{ fontWeight: "bold" }}>
+							<span>
 								{message.type === "ask"
 									? t("chat:slashCommand.wantsToRun")
 									: t("chat:slashCommand.didRun")}
@@ -925,7 +915,7 @@ export const ChatRowContent = ({
 					return (
 						<div className="border-l border-muted-foreground/80 ml-2 pl-4 pt-2 pb-1 -mt-5">
 							<div style={headerStyle}>
-								<span style={{ fontWeight: "bold" }}>{t("chat:subtasks.resultContent")}</span>
+								<span>{t("chat:subtasks.resultContent")}</span>
 								<Check className="size-3" />
 							</div>
 							<MarkdownBlock markdown={message.text} />
@@ -1222,7 +1212,7 @@ export const ChatRowContent = ({
 								<div style={{ flexGrow: 1 }} />
 								<OpenMarkdownPreviewButton markdown={message.text} />
 							</div>
-							<div className="border-l border-green-600/30 ml-2 pl-4 pb-1">
+							<div>
 								<Markdown markdown={message.text} />
 							</div>
 						</div>
@@ -1310,7 +1300,7 @@ export const ChatRowContent = ({
 												color: "var(--vscode-foreground)",
 												marginBottom: "-1.5px",
 											}}></span>
-										<span style={{ fontWeight: "bold" }}>{t("chat:slashCommand.didRun")}</span>
+										<span>{t("chat:slashCommand.didRun")}</span>
 									</div>
 									<div className="pl-6">
 										<ToolUseBlock>
@@ -1403,7 +1393,7 @@ export const ChatRowContent = ({
 							return (
 								<div style={headerStyle}>
 									<FileCode2 className="w-4 shrink-0" aria-label="Read command output icon" />
-									<span style={{ fontWeight: "bold" }}>{t("chat:readCommandOutput.title")}</span>
+									<span>{t("chat:readCommandOutput.title")}</span>
 									{infoText && (
 										<span
 											className="text-xs ml-1"
@@ -1555,7 +1545,7 @@ export const ChatRowContent = ({
 									<div style={{ flexGrow: 1 }} />
 									<OpenMarkdownPreviewButton markdown={message.text} />
 								</div>
-								<div style={{ color: "var(--vscode-charts-green)", paddingTop: 10 }}>
+								<div>
 									<Markdown markdown={message.text} partial={message.partial} />
 								</div>
 							</div>

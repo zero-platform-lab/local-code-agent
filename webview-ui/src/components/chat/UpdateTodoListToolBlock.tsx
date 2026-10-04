@@ -154,9 +154,7 @@ const UpdateTodoListToolBlock: React.FC<UpdateTodoListToolBlockProps> = ({
 							className="codicon codicon-feedback mr-1.5"
 							style={{ color: "var(--vscode-charts-yellow)" }}
 						/>
-						<span className="font-bold mr-2" style={{ fontWeight: "bold" }}>
-							User Edit
-						</span>
+						<span className="mr-2">User Edit</span>
 						<div className="flex-grow" />
 					</div>
 				</ToolUseBlockHeader>
@@ -176,9 +174,7 @@ const UpdateTodoListToolBlock: React.FC<UpdateTodoListToolBlockProps> = ({
 							className="codicon codicon-checklist mr-1.5"
 							style={{ color: "var(--vscode-foreground)" }}
 						/>
-						<span className="font-bold mr-2" style={{ fontWeight: "bold" }}>
-							Todo List Updated
-						</span>
+						<span className="mr-2">Todo List Updated</span>
 						<div className="flex-grow" />
 						{editable && (
 							<button

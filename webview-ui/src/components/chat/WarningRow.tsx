@@ -37,7 +37,7 @@ export const WarningRow: React.FC<WarningRowProps> = ({ title, message, docsURL,
 		<div className="group pr-2 py-2">
 			<div className="flex items-center justify-between gap-2 break-words">
 				<TriangleAlert className="w-4 text-vscode-editorWarning-foreground shrink-0" />
-				<span className="font-bold text-vscode-editorWarning-foreground grow cursor-default">{title}</span>
+				<span className="text-vscode-editorWarning-foreground grow cursor-default">{title}</span>
 				{docsURL && (
 					<a
 						href={docsURL}

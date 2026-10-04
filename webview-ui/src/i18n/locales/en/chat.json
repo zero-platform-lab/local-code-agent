@@ -5,7 +5,15 @@
 		"auto": "Auto",
 		"autopilot": "Autopilot",
 		"plan": "Plan",
-		"tooltip": "Autonomy: {{mode}}. Click to switch to {{next}} (Ctrl+Shift+A)."
+		"tooltip": "Autonomy: {{mode}}. Click to choose (Ctrl+Shift+A switches to the next).",
+		"title": "Autonomy",
+		"description": {
+			"manual": "Ask before every action, including reads.",
+			"autoEdit": "Read and edit without asking. Ask before running commands.",
+			"auto": "Read, edit, and run allowed commands without asking.",
+			"autopilot": "Never stop to ask. Runs any command not on the deny list.",
+			"plan": "Read only. No edits and no commands."
+		}
 	},
 	"greeting": "Welcome to Local Code Agent!",
 	"task": {

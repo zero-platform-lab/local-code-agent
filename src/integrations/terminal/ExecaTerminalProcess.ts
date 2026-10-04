@@ -5,11 +5,14 @@ import process from "process"
 import type { AgentTerminal } from "./types"
 import { BaseTerminal } from "./BaseTerminal"
 import { BaseTerminalProcess } from "./BaseTerminalProcess"
+import { killDescendants } from "./killDescendants"
 
 export class ExecaTerminalProcess extends BaseTerminalProcess {
 	private terminalRef: WeakRef<AgentTerminal>
 	private aborted = false
 	private pid?: number
+	/** execa が起動したシェルの PID。`pid` はコマンドの PID へ置き換わることがあるので別に持つ。 */
+	private shellPid?: number
 	private subprocess?: ReturnType<typeof execa>
 	private pidUpdatePromise?: Promise<void>
 
@@ -54,6 +57,7 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 			})`${command}`
 
 			this.pid = this.subprocess.pid
+			this.shellPid = this.subprocess.pid
 
 			// When using shell: true, the PID is for the shell, not the actual command
 			// Find the actual command PID after a small delay
@@ -127,6 +131,7 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 					)
 				}
 
+				/* v8 ignore else -- 到達不能: timeoutId は直上の Promise の executor（同期に走る）で必ず入る。防御は残す */
 				if (timeoutId) {
 					clearTimeout(timeoutId)
 				}
@@ -161,63 +166,60 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 		this.emit("continue")
 	}
 
+	/**
+	 * 実行中のコマンドを止める。シェルの子孫を先に止め、そのあとシェルを止める。
+	 *
+	 * **子孫を先に止める。** シェルを先に止めると、POSIX では子孫の親が付け替わり、
+	 * シェルの子孫として見つけられなくなる。
+	 *
+	 * **`ps-tree` で子を探さない。** Windows では `wmic` に頼っており、`wmic` の無い
+	 * Windows 11 では子を見つけられない。シェル（`cmd.exe /c`）だけが止まり、コマンドは
+	 * 親の無いまま動き続けていた。`killDescendants` は PowerShell と `taskkill /T` を使う。
+	 */
 	public override abort() {
 		this.aborted = true
 
-		// Function to perform the kill operations
-		const performKill = () => {
-			// Try to kill using the subprocess object
-			if (this.subprocess) {
+		void (async () => {
+			// コマンドの PID を探している途中なら、終わるのを待つ（`pid` が決まってから止める）。
+			if (this.pidUpdatePromise) {
+				await this.pidUpdatePromise
+			}
+
+			if (this.shellPid) {
 				try {
-					this.subprocess.kill("SIGKILL")
-				} catch (e) {
+					await killDescendants(this.shellPid)
+				} catch (error) {
 					console.warn(
-						`[ExecaTerminalProcess#abort] Failed to kill subprocess: ${e instanceof Error ? e.message : String(e)}`,
+						`[ExecaTerminalProcess#abort] Failed to kill the processes under the shell ${this.shellPid}: ${error instanceof Error ? error.message : String(error)}`,
 					)
 				}
 			}
 
-			// Kill the stored PID (which should be the actual command after our update)
-			if (this.pid) {
-				try {
-					process.kill(this.pid, "SIGKILL")
-				} catch (e) {
-					console.warn(
-						`[ExecaTerminalProcess#abort] Failed to kill process ${this.pid}: ${e instanceof Error ? e.message : String(e)}`,
-					)
-				}
+			this.killShellAndCommand()
+		})()
+	}
+
+	/** シェル（execa の subprocess）と、覚えている PID を止める。既に終わっていれば警告だけ出す。 */
+	private killShellAndCommand() {
+		if (this.subprocess) {
+			try {
+				this.subprocess.kill("SIGKILL")
+			} catch (e) {
+				console.warn(
+					`[ExecaTerminalProcess#abort] Failed to kill subprocess: ${e instanceof Error ? e.message : String(e)}`,
+				)
 			}
 		}
 
-		// If PID update is in progress, wait for it before killing
-		if (this.pidUpdatePromise) {
-			this.pidUpdatePromise.then(performKill).catch(() => performKill())
-		} else {
-			performKill()
-		}
-
-		// Continue with the rest of the abort logic
+		// Kill the stored PID (which should be the actual command after our update)
 		if (this.pid) {
-			// Also check for any child processes
-			psTree(this.pid, async (err, children) => {
-				if (!err) {
-					const pids = children.map((p) => parseInt(p.PID))
-
-					for (const pid of pids) {
-						try {
-							process.kill(pid, "SIGKILL")
-						} catch (e) {
-							console.warn(
-								`[ExecaTerminalProcess#abort] Failed to send SIGKILL to child PID ${pid}: ${e instanceof Error ? e.message : String(e)}`,
-							)
-						}
-					}
-				} else {
-					console.error(
-						`[ExecaTerminalProcess#abort] Failed to get process tree for PID ${this.pid}: ${err.message}`,
-					)
-				}
-			})
+			try {
+				process.kill(this.pid, "SIGKILL")
+			} catch (e) {
+				console.warn(
+					`[ExecaTerminalProcess#abort] Failed to kill process ${this.pid}: ${e instanceof Error ? e.message : String(e)}`,
+				)
+			}
 		}
 	}
 

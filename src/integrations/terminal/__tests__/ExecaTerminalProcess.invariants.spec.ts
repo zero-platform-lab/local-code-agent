@@ -47,6 +47,10 @@ const psTreeState = vi.hoisted(() => ({
 	err: null as Error | null,
 }))
 
+// killDescendants: 本物は PowerShell / ps を起動するので差し替える。呼ばれた順も記録する。
+const killDescendants = vi.hoisted(() => vi.fn(async (_pid: number) => {}))
+vi.mock("../killDescendants", () => ({ killDescendants }))
+
 vi.mock("ps-tree", () => ({
 	default: vi.fn((_pid: number, cb: (err: Error | null, children: Array<{ PID: string }>) => void) =>
 		cb(psTreeState.err, psTreeState.children),
@@ -174,6 +178,32 @@ describe("ExecaTerminalProcess - ストリーム処理", () => {
 		await new Promise((r) => setTimeout(r, 150))
 
 		expect((proc as unknown as { pid: number }).pid).toBe(5001)
+	})
+
+	it("シェルの PID が取れなければ、コマンドの PID を探さない", async () => {
+		execaState.build = () => makeSubprocess({ pid: 0 })
+		const proc = new ExecaTerminalProcess(makeTerminal())
+
+		await proc.run("echo x")
+
+		expect((proc as unknown as { pidUpdatePromise?: Promise<void> }).pidUpdatePromise).toBeUndefined()
+	})
+
+	it("前回 emit から 500ms たっていなければ、次の行はまとめて後で送る", async () => {
+		// 節流条件が偽になる側。時刻を止めたまま 2 行流す。
+		vi.useFakeTimers()
+		vi.setSystemTime(5000)
+		execaState.build = () => makeSubprocess({ chunks: ["a\n", "b\n"] })
+		const proc = new ExecaTerminalProcess(makeTerminal())
+		const line = vi.fn()
+		proc.on("line", line)
+
+		await proc.run("echo ab")
+
+		// 1 行目で即時に送り、2 行目は最後の送り残しとしてまとめて送る。
+		expect(line).toHaveBeenCalledTimes(2)
+		expect(line).toHaveBeenNthCalledWith(1, "a\n")
+		expect(line).toHaveBeenNthCalledWith(2, "b\n")
 	})
 
 	it("前回 emit から 500ms 以上あくと再送スロットルを通す", async () => {
@@ -374,86 +404,120 @@ describe("ExecaTerminalProcess - abort()", () => {
 		const sub = makeSubprocess(config)
 		;(proc as unknown as { subprocess: unknown }).subprocess = sub
 		;(proc as unknown as { pid: number }).pid = 900
+		;(proc as unknown as { shellPid: number }).shellPid = 800
 		return { proc, sub }
 	}
 
-	it("**subprocess・保存 PID・子 PID すべてに SIGKILL を送る**", () => {
-		const kill = vi.fn()
+	/** abort は非同期に止める。待つべきものが済むまで回す。 */
+	const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+	it("**シェルの子孫を先に止め、そのあとシェルと覚えている PID を止める**", async () => {
+		const order: string[] = []
+		killDescendants.mockImplementationOnce(async (pid: number) => {
+			order.push(`descendants:${pid}`)
+		})
+		const kill = vi.fn(() => order.push("subprocess"))
+		killSpy.mockImplementation((pid) => (order.push(`pid:${pid}`), true))
 		const { proc } = primed({ kill })
-		psTreeState.children = [{ PID: "901" }, { PID: "902" }]
 
 		proc.abort()
+		await settle()
 
-		// subprocess へ
+		// 先にシェルを止めると、POSIX では子孫の親が付け替わって見つけられなくなる。
+		expect(order).toEqual(["descendants:800", "subprocess", "pid:900"])
 		expect(kill).toHaveBeenCalledWith("SIGKILL")
-		// 保存 PID へ（実シグナルは spy で握り潰し）
-		expect(killSpy).toHaveBeenCalledWith(900, "SIGKILL")
-		// 子プロセスへ
-		expect(killSpy).toHaveBeenCalledWith(901, "SIGKILL")
-		expect(killSpy).toHaveBeenCalledWith(902, "SIGKILL")
 	})
 
-	it("PID 更新中（pidUpdatePromise あり）でも解決後に kill する", async () => {
-		const kill = vi.fn()
-		const { proc } = primed({ kill })
-		;(proc as unknown as { pidUpdatePromise: Promise<void> }).pidUpdatePromise = Promise.resolve()
+	it("PID を探している途中なら、終わるのを待ってから止める", async () => {
+		const { proc } = primed()
+		let release!: () => void
+		;(proc as unknown as { pidUpdatePromise: Promise<void> }).pidUpdatePromise = new Promise<void>(
+			(resolve) => (release = resolve),
+		)
 
 		proc.abort()
-		// pidUpdatePromise.then(performKill) はマイクロタスク後
-		await Promise.resolve()
-		await Promise.resolve()
+		await settle()
+		expect(killDescendants).not.toHaveBeenCalled()
 
-		expect(kill).toHaveBeenCalledWith("SIGKILL")
+		release()
+		await settle()
+		expect(killDescendants).toHaveBeenCalledWith(800)
 		expect(killSpy).toHaveBeenCalledWith(900, "SIGKILL")
 	})
 
-	it("subprocess.kill・保存 PID・子 PID の kill がどれも投げても警告して続行する", () => {
+	it.each([
+		[new Error("powershell missing"), "powershell missing"],
+		["string failure", "string failure"],
+	])("子孫を止められなくても（%s）、警告してシェルは止める", async (error, text) => {
+		killDescendants.mockRejectedValueOnce(error)
+		const kill = vi.fn()
+		const { proc } = primed({ kill })
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+
+		proc.abort()
+		await settle()
+
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining(`processes under the shell 800: ${text}`))
+		expect(kill).toHaveBeenCalledWith("SIGKILL")
+		warn.mockRestore()
+	})
+
+	it("シェルの PID が無ければ子孫は探さず、覚えているものだけ止める", async () => {
+		const kill = vi.fn()
+		const { proc } = primed({ kill })
+		;(proc as unknown as { shellPid?: number }).shellPid = undefined
+
+		proc.abort()
+		await settle()
+
+		expect(killDescendants).not.toHaveBeenCalled()
+		expect(kill).toHaveBeenCalledWith("SIGKILL")
+	})
+
+	it("subprocess も PID も無ければ何もしない", async () => {
+		const proc = new ExecaTerminalProcess(makeTerminal())
+
+		proc.abort()
+		await settle()
+
+		expect(killDescendants).not.toHaveBeenCalled()
+		expect(killSpy).not.toHaveBeenCalled()
+	})
+
+	it("subprocess.kill・保存 PID の kill が投げても警告して続行する", async () => {
 		const kill = vi.fn(() => {
 			throw new Error("subprocess already dead")
 		})
 		const { proc } = primed({ kill })
-		// 子プロセスも居る状態で process.kill が常に失敗する → 子 PID の kill 失敗も握り潰す
-		psTreeState.children = [{ PID: "901" }]
 		killSpy.mockImplementation(() => {
 			throw new Error("no such process")
 		})
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-		expect(() => proc.abort()).not.toThrow()
-		// subprocess・保存 PID・子 PID の 3 系統すべてで警告が出る
-		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to kill subprocess"))
-		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to kill process 900"))
-		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to send SIGKILL to child PID 901"))
+		proc.abort()
+		await settle()
+
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to kill subprocess: subprocess already dead"))
+		expect(warn).toHaveBeenCalledWith(expect.stringContaining("Failed to kill process 900: no such process"))
 		warn.mockRestore()
 	})
 
-	it("kill が Error でない値を投げても String 化して握り潰す", () => {
-		// subprocess.kill / process.kill / 子 PID kill の catch にある
-		// `e instanceof Error ? e.message : String(e)` の String 側をまとめて踏む
+	it("kill が Error でない値を投げても String 化して握り潰す", async () => {
 		const kill = vi.fn(() => {
 			throw "subprocess-string-error"
 		})
 		const { proc } = primed({ kill })
-		psTreeState.children = [{ PID: "901" }]
 		killSpy.mockImplementation(() => {
 			throw "process-string-error"
 		})
 		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
 
-		expect(() => proc.abort()).not.toThrow()
+		proc.abort()
+		await settle()
+
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("subprocess-string-error"))
 		expect(warn).toHaveBeenCalledWith(expect.stringContaining("process-string-error"))
 		warn.mockRestore()
-	})
-
-	it("プロセスツリー取得に失敗したらエラーを記録するが落ちない", () => {
-		const { proc } = primed()
-		psTreeState.err = new Error("ps-tree broke")
-		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
-
-		expect(() => proc.abort()).not.toThrow()
-		expect(consoleError).toHaveBeenCalled()
-		consoleError.mockRestore()
 	})
 })
 

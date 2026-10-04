@@ -205,12 +205,14 @@ async function listFilesWithRipgrep(
 	limit: number,
 ): Promise<string[]> {
 	const rgArgs = buildRipgrepArgs(dirPath, recursive)
-
-	const relativePaths = await execRipgrep(rgPath, rgArgs, limit)
-
-	// Convert relative paths from ripgrep to absolute paths
-	// Resolve dirPath once here for the mapping operation
 	const absolutePath = path.resolve(dirPath)
+
+	// **対象のディレクトリで rg を実行し、`.` を探させる。** 除外の glob（`!**/tmp/**` など）は
+	// rg に渡したパス全体に当たる。絶対パスを渡すと、ワークスペースの親に `tmp`・`out`・
+	// `build` などがあるだけで、すべてのファイルが除外されていた（`/tmp/proj` が空になる）。
+	const relativePaths = await execRipgrep(rgPath, rgArgs, limit, absolutePath)
+
+	// ripgrep は `./a.txt` の形で返す。絶対パスへ直す。
 	return relativePaths.map((relativePath) => path.resolve(absolutePath, relativePath))
 }
 
@@ -284,9 +286,9 @@ function buildRipgrepArgs(dirPath: string, recursive: boolean): string[] {
 	const args = ["--files", "--hidden", "--follow"]
 
 	if (recursive) {
-		return [...args, ...buildRecursiveArgs(dirPath), dirPath]
+		return [...args, ...buildRecursiveArgs(dirPath), "."]
 	} else {
-		return [...args, ...buildNonRecursiveArgs(), dirPath]
+		return [...args, ...buildNonRecursiveArgs(), "."]
 	}
 }
 
@@ -718,9 +720,9 @@ function formatAndCombineResults(files: string[], directories: string[], limit: 
 /**
  * Execute ripgrep command and return list of files
  */
-async function execRipgrep(rgPath: string, args: string[], limit: number): Promise<string[]> {
+async function execRipgrep(rgPath: string, args: string[], limit: number, cwd: string): Promise<string[]> {
 	return new Promise((resolve, reject) => {
-		const rgProcess = childProcess.spawn(rgPath, args)
+		const rgProcess = childProcess.spawn(rgPath, args, { cwd })
 		let output = ""
 		const results: string[] = []
 

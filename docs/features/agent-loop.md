@@ -77,7 +77,7 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
   3 秒たっても終わらなければ、待つのをやめる。Ctrl+C を無視するコマンド（`less`、
   SIGINT を捕まえるプログラム）があるためである。シェル自身は止めない。
 - **シェル統合を使わない経路（既定）では、シェルの子孫を止めてからシェルを止める。**
-  コマンドは execa がシェル（Windows では `cmd.exe /c`）の子として起動する。子孫の探し方は
+  コマンドは execa がシェル（`getShell` が決めるもの。[command-execution.md](command-execution.md)）の子として起動する。子孫の探し方は
   `killDescendants` を使い、`ps-tree` は使わない。`ps-tree` は Windows で `wmic` に頼り、
   `wmic` の無い Windows 11 では子を見つけられず、シェルだけが止まってコマンドが残っていた。
   `ps-tree` は依存からも外した。コマンド本体の PID を探すのにも使っていたが、`wmic` を

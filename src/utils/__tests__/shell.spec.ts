@@ -4,10 +4,13 @@ import { userInfo } from "os"
 import { getShell } from "../shell"
 
 // Mock vscode module
+// env.shell は試験ごとに差し替える（既定は空。空なら従来の決め方に進む）。
+const vscodeEnv = vi.hoisted(() => ({ shell: "" }))
 vi.mock("vscode", () => ({
 	workspace: {
 		getConfiguration: vi.fn(),
 	},
+	env: vscodeEnv,
 }))
 
 // Mock the os module
@@ -524,6 +527,38 @@ describe("Shell Detection Tests", () => {
 
 			const result = getShell()
 			expect(result).toBe("C:\\Windows\\System32\\cmd.exe")
+		})
+	})
+
+	// VS Code は既定のプロファイルの設定が空でも、内部の決まりで既定のシェルを選ぶ（Windows なら
+	// PowerShell）。設定だけを読むと COMSPEC（cmd.exe）まで行き、VS Code のターミナルとずれていた。
+	describe("VS Code が既定にしているシェル（vscode.env.shell）", () => {
+		afterEach(() => {
+			vscodeEnv.shell = ""
+		})
+
+		it("設定が空でも、VS Code が選んだシェルを返す", () => {
+			Object.defineProperty(process, "platform", { value: "linux" })
+			mockVsCodeConfig("linux", null, {})
+			vscodeEnv.shell = "/bin/zsh"
+
+			expect(getShell()).toBe("/bin/zsh")
+		})
+
+		it("設定より優先する（VS Code は設定を反映した結果を env.shell で返すため）", () => {
+			Object.defineProperty(process, "platform", { value: "linux" })
+			mockVsCodeConfig("linux", "bash", { bash: { path: "/bin/bash" } })
+			vscodeEnv.shell = "/usr/bin/zsh"
+
+			expect(getShell()).toBe("/usr/bin/zsh")
+		})
+
+		it("許可の一覧に無いシェルなら使わず、従来の決め方に進む（いきなり既定に落とさない）", () => {
+			Object.defineProperty(process, "platform", { value: "linux" })
+			mockVsCodeConfig("linux", "zsh", { zsh: { path: "/usr/bin/zsh" } })
+			vscodeEnv.shell = "/tmp/evil-shell"
+
+			expect(getShell()).toBe("/usr/bin/zsh")
 		})
 	})
 })

@@ -34,6 +34,26 @@ VS Code のシェル統合を使うと、コマンドの開始と終了、およ
 シェル統合の待機と、コマンドを発行するまでの遅延は、いずれも設定で変えられる。
 どちらも環境ごとの差を吸収するためにある。
 
+### プロンプトで伝えたシェルで実行する
+
+LLM に伝えるシェル（システムプロンプトの「Default Shell」と、連結の書き方の指示）と、
+コマンドを実行するシェルを、同じ関数（`src/utils/shell.ts` の `getShell`）で決める。
+食い違うと、LLM が書いたコマンドを別のシェルが実行して失敗する。
+
+- **シェルは VS Code が既定にしているもの（`vscode.env.shell`）を第一に使う。** 既定の
+  プロファイル（`terminal.integrated.defaultProfile.*`）が空でも、VS Code は内部の決まりで
+  シェルを選ぶ（Windows なら PowerShell）。設定の値だけを読むと、空のときに `COMSPEC`
+  （`cmd.exe`）へ行き、VS Code のターミナルとずれていた。
+- **シェル統合を使わない経路（execa）も、このシェルで実行する。** 以前は `shell: true`
+  （Node の既定。Windows なら `cmd.exe`、Linux なら `/bin/sh`）で実行していた。LLM は
+  PowerShell や bash の書き方で書くので、区切り文字（`;`）や `Remove-Item`、`[[ … ]]` が
+  失敗し、LLM は書き方を変えてやり直していた。`execaShellPath` は、これを上書きする設定である。
+- **出力は UTF-8 にそろえる**（`src/integrations/terminal/shellInvocation.ts`）。日本語の
+  Windows では、出力が Shift_JIS（コードページ 932）になり、拡張が UTF-8 として読むと
+  文字化けしていた。PowerShell は `-Command` の前で出力の文字コードを UTF-8 に切り替え、
+  `-NoProfile` で起動する。`cmd.exe` は `chcp 65001` を前に付ける。
+- 別のディレクトリで実行するときは、`cd` を前に付けず、`cwd` を指定するよう LLM に伝える。
+
 ### 上限の時間には例外の一覧を持つ
 
 ビルドや長いテストは上限を超える。コマンドの前方一致で上限を適用しない一覧を持ち、
@@ -63,10 +83,14 @@ VS Code のシェル統合を使うと、コマンドの開始と終了、およ
 | ----------------------------------- | ------------------------------------------------------------------ |
 | 実行と出力の取得                    | `src/integrations/terminal/__tests__/TerminalProcess.spec.ts`      |
 | シェル統合を使わない経路            | `src/integrations/terminal/__tests__/ExecaTerminalProcess.spec.ts` |
+| シェルの種類ごとの起動の形          | `src/integrations/terminal/__tests__/shellInvocation.spec.ts`      |
+| VS Code の既定のシェルを使うこと    | `src/utils/__tests__/shell.spec.ts`                                |
 | 出力が会話へ戻ること                | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                   |
 | 非ゼロの終了コードが LLM へ戻ること | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                  |
 
 ## できていないこと
 
 - 対話を求めるコマンド（入力を待つもの）へ応答する手段が無い（`FR-CMD-01`）。
-- Windows での動作を確かめる手段が無い（`requirements.md` の 5.2）。
+- Windows での動作を確かめる手段が無い（`requirements.md` の 5.2）。PowerShell と `cmd.exe` の
+  起動の形と、出力の UTF-8 化は、Windows の実機で確かめる必要がある。
+- `execaShellPath` は画面に出ておらず、拡張を起動し直すと反映されない（`FR-CMD-06`）。

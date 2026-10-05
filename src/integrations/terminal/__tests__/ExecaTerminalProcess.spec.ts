@@ -2,6 +2,9 @@
 
 const mockPid = 12345
 
+// プロンプトでモデルに伝えるシェル（getShell）。実行もこのシェルで行う。
+vitest.mock("../../../utils/shell", () => ({ getShell: () => "/bin/bash" }))
+
 vitest.mock("execa", () => {
 	const mockKill = vitest.fn()
 	const execa = vitest.fn((_options: any) => {
@@ -59,7 +62,7 @@ describe("ExecaTerminalProcess", () => {
 			const execaMock = vitest.mocked(execa)
 			expect(execaMock).toHaveBeenCalledWith(
 				expect.objectContaining({
-					shell: true,
+					shell: "/bin/bash",
 					cwd: "/test/cwd",
 					all: true,
 					env: expect.objectContaining({
@@ -101,13 +104,15 @@ describe("ExecaTerminalProcess", () => {
 			)
 		})
 
-		it("should fall back to shell=true when execaShellPath is undefined", async () => {
+		// 以前は shell: true（Node の既定。Windows なら cmd.exe、Linux なら /bin/sh）で実行し、
+		// プロンプトで伝えたシェル（PowerShell・bash）の書き方のコマンドが失敗していた。
+		it("execaShellPath が無ければ、プロンプトと同じシェル（getShell）で実行する", async () => {
 			BaseTerminal.setExecaShellPath(undefined)
 			await terminalProcess.run("echo test")
 			const execaMock = vitest.mocked(execa)
 			expect(execaMock).toHaveBeenCalledWith(
 				expect.objectContaining({
-					shell: true,
+					shell: "/bin/bash",
 				}),
 			)
 		})

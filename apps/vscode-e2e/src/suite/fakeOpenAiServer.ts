@@ -114,6 +114,21 @@ const streamFor = (completion: Exclude<FakeCompletion, { kind: "error" }>, callI
 	return opening + body + usage + "data: [DONE]\n\n"
 }
 
+/**
+ * 記録したリクエストを、落ちたときに読める形にする（番号・メッセージ数・最初と最後の抜粋）。
+ *
+ * CI でまれに、ほかのタスク向けの応答を受け取ったり、リクエストが 1 回多くなったりする
+ * （原因は未特定。単独でも、CPU を混ませても再現しない）。最初のメッセージで、どのタスクの
+ * リクエストかが分かる。
+ */
+export const describeRequests = (requests: RecordedRequest[], firstIndex = 0): string =>
+	requests
+		.map(({ messages }, index) => {
+			const excerpt = (message: unknown) => JSON.stringify(message)?.slice(0, 200)
+			return `#${firstIndex + index} messages=${messages.length} first=${excerpt(messages[0])} last=${excerpt(messages.at(-1))}`
+		})
+		.join("\n")
+
 export const startFakeOpenAiServer = async (): Promise<FakeOpenAiServer> => {
 	const queue: FakeCompletion[] = []
 	const requests: RecordedRequest[] = []

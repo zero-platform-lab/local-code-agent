@@ -1,6 +1,7 @@
 import type { ClineAskResponse } from "@openai-agent/types"
 
 import type { CheckAutoApprovalResult } from "../auto-approval"
+import type { AutoDenyReason } from "../auto-approval/denyReason"
 
 /**
  * `checkAutoApproval` の判定結果を実際に Task に反映するモジュール。
@@ -14,7 +15,8 @@ import type { CheckAutoApprovalResult } from "../auto-approval"
  */
 export interface ApplyAutoApprovalDecisionHost {
 	approveAsk: () => void
-	denyAsk: () => void
+	/** 自動の判定で拒否する。理由を承認待ちの状態に残し、画面とモデルへ伝えられるようにする。 */
+	autoDenyAsk: (reason: AutoDenyReason) => void
 	handleWebviewAskResponse: (askResponse: ClineAskResponse, text?: string, images?: string[]) => void
 }
 
@@ -28,7 +30,7 @@ export function applyAutoApprovalDecision(
 	}
 
 	if (approval.decision === "deny") {
-		host.denyAsk()
+		host.autoDenyAsk(approval.reason)
 		return
 	}
 

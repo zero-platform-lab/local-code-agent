@@ -174,9 +174,11 @@ export function getCommandDecision(
 		return "auto_approve"
 	}
 
-	const decide = (subCommand: string) =>
-		// Remove simple PowerShell-like redirections (e.g. 2>&1) before checking
-		getSingleCommandDecision(subCommand.replace(/\d*>&\d*/, "").trim(), allowedCommands, deniedCommands)
+	// 拒否に当たる部分があれば、全体を拒否する（判定は findDeniedCommand に集める。画面とモデルへ
+	// 出す理由と、ここでの拒否が食い違わないため）。
+	if (findDeniedCommand(command, allowedCommands, deniedCommands)) {
+		return "auto_deny"
+	}
 
 	// 承認なしの判定は、シェルと同じ区切り方で行う（引用符の中の改行やヒアドキュメントの本文では
 	// 区切らない）。以前は複数行のコミットのメッセージの 2 行目以降まで判定し、git を許可して
@@ -185,14 +187,7 @@ export function getCommandDecision(
 	// parseCommand が別のコマンドとして取り出すので、判定から漏れない。
 	const decisions: CommandDecision[] = parseCommand(command)
 		.filter((subCommand) => !isChangeDirectory(subCommand))
-		.map(decide)
-
-	// **拒否は、すべての改行で区切った結果でも判定する。** 引用符の中やヒアドキュメントの本文の
-	// 行も拒否の一覧と照らす。`bash <<'EOF'` の本文はシェルが実行するので、ここを緩めると、
-	// これまで拒否していた `rm -rf` が通るようになる。
-	if ([...decisions, ...parseCommandAllLines(command).map(decide)].includes("auto_deny")) {
-		return "auto_deny"
-	}
+		.map((subCommand) => getSingleCommandDecision(withoutRedirection(subCommand), allowedCommands, deniedCommands))
 
 	// Require explicit user approval for dangerous patterns
 	if (containsDangerousSubstitution(command)) {
@@ -206,6 +201,33 @@ export function getCommandDecision(
 
 	// Otherwise, ask user
 	return "ask_user"
+}
+
+/** 単純なリダイレクト（`2>&1` など）を除く。 */
+function withoutRedirection(subCommand: string): string {
+	return subCommand.replace(/\d*>&\d*/, "").trim()
+}
+
+/**
+ * 拒否の一覧に当たる部分と、当たった一覧の項目。当たらなければ undefined。
+ *
+ * **拒否は、2 通りの区切り方の両方で探す。** シェルと同じ区切り方（parseCommand）に加えて、
+ * すべての改行で区切った結果（parseCommandAllLines）でも探す。引用符の中やヒアドキュメントの
+ * 本文の行も拒否の一覧と照らす。`bash <<'EOF'` の本文はシェルが実行するので、ここを緩めると、
+ * これまで拒否していた `rm -rf` が通るようになる。
+ */
+export function findDeniedCommand(
+	command: string,
+	allowedCommands: string[],
+	deniedCommands?: string[],
+): { command: string; prefix: string } | undefined {
+	for (const part of [...parseCommand(command), ...parseCommandAllLines(command)].map(withoutRedirection)) {
+		const prefix = findLongestPrefixMatch(part, deniedCommands || [])
+		if (prefix && getSingleCommandDecision(part, allowedCommands, deniedCommands) === "auto_deny") {
+			return { command: part, prefix }
+		}
+	}
+	return undefined
 }
 
 /** 引数が 1 つまでの `cd` か（`cd`・`cd src`・`cd "a b"`）。`cd a b` のように引数が 2 つ以上なら当たらない。 */

@@ -40,6 +40,7 @@ vi.mock("../../i18n", () => ({
 }))
 
 import { presentToolUse } from "../presentToolUse"
+import { describeAutoDenyForUser } from "../../auto-approval/denyReason"
 
 // --- テスト用ヘルパ ---------------------------------------------------------
 
@@ -152,6 +153,21 @@ describe("presentToolUse - tool_use.id が無い", () => {
 		expect(handle).not.toHaveBeenCalled()
 	})
 
+	it.each([
+		["ツールの名前が文字列でない", { id: undefined, name: undefined }],
+		["記録の関数が無い", { id: undefined }],
+	])("%s ときは、エラーの記録を飛ばして続行する", async (label, block) => {
+		const { cline } = makeHost()
+		if (label === "記録の関数が無い") {
+			cline.tokenUsageTracker.recordToolError = undefined as never
+		}
+
+		await presentToolUse(cline as never, makeBlock(block as never))
+
+		expect(cline.stream.didAlreadyUseTool).toBe(true)
+		expect(cline.say).toHaveBeenCalledWith("error", expect.stringContaining("missing tool_use.id"))
+	})
+
 	it("記録用の recordToolError が投げても握りつぶして続行する", async () => {
 		const { cline } = makeHost()
 		cline.tokenUsageTracker.recordToolError = vi.fn(() => {
@@ -251,6 +267,30 @@ describe("presentToolUse - 承認ゲート", () => {
 		expect(String(results(cline)[0].content)).toContain("The user denied this operation")
 	})
 
+	// 以前は自動の拒否も利用者の拒否と同じ扱いで、画面に何も出ず、モデルには
+	// 「The user denied this operation.」と返っていた。
+	it("自動の拒否 → 理由を error として画面に出し、モデルには設定による拒否として理由を返す", async () => {
+		const { cline } = makeHost()
+		const { askApproval } = await captureCallbacks(cline, makeBlock())
+		cline.ask.mockResolvedValue({
+			response: "noButtonClicked",
+			autoDenyReason: { kind: "deniedCommand", command: "rm -rf build", prefix: "rm -rf" },
+		} as never)
+
+		const ok = await askApproval("command", "rm -rf build")
+
+		expect(ok).toBe(false)
+		expect(cline.stream.didRejectTool).toBe(true)
+		expect(cline.say).toHaveBeenCalledWith(
+			"error",
+			describeAutoDenyForUser({ kind: "deniedCommand", command: "rm -rf build", prefix: "rm -rf" }),
+		)
+		const content = String(results(cline)[0].content)
+		expect(content).toContain('"deniedBy":"auto-approval settings"')
+		expect(content).toContain('matches \\"rm -rf\\" on the denied-command list')
+		expect(content).not.toContain("The user denied this operation")
+	})
+
 	it("理由付き拒否 → user_feedback を say し、その文言を結果に載せる", async () => {
 		const { cline } = makeHost()
 		const { askApproval } = await captureCallbacks(cline, makeBlock())
@@ -297,6 +337,19 @@ describe("presentToolUse - 承認ゲート", () => {
 		expect(content).toContain("本体の結果")
 		// フィードバック画像は結果の userMessageContent 側へ積まれる
 		expect(cline.stream.userMessageContent.length).toBeGreaterThan(0)
+	})
+
+	it("画像の無い承認コメントも、実際の結果へマージする", async () => {
+		const { cline } = makeHost()
+		const { askApproval, pushToolResult } = await captureCallbacks(cline, makeBlock())
+		cline.ask.mockResolvedValue({ response: "yesButtonClicked", text: "了解" } as never)
+
+		expect(await askApproval("tool", "msg")).toBe(true)
+		pushToolResult("本体の結果")
+
+		const content = String(results(cline)[0].content)
+		expect(content).toContain("了解")
+		expect(content).toContain("本体の結果")
 	})
 
 	it("isProtected を渡した承認要求はそのまま ask に流す", async () => {

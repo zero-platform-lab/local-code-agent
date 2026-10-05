@@ -6,7 +6,7 @@ function makeHost() {
 	const approveAsk = vi.fn()
 	const denyAsk = vi.fn()
 	const handleWebviewAskResponse = vi.fn()
-	const host = { approveAsk, denyAsk, handleWebviewAskResponse }
+	const host = { approveAsk, autoDenyAsk: denyAsk, handleWebviewAskResponse }
 	return { host, approveAsk, denyAsk, handleWebviewAskResponse }
 }
 
@@ -21,11 +21,13 @@ describe("applyAutoApprovalDecision", () => {
 		expect(handleWebviewAskResponse).not.toHaveBeenCalled()
 	})
 
-	it("deny は denyAsk だけを即時に呼ぶ", () => {
+	it("deny は理由を付けて autoDenyAsk だけを即時に呼ぶ（利用者の拒否と区別する）", () => {
 		const { host, approveAsk, denyAsk, handleWebviewAskResponse } = makeHost()
+		const reason = { kind: "deniedCommand", command: "rm -rf build", prefix: "rm -rf" } as const
 
-		applyAutoApprovalDecision(host, { decision: "deny" })
+		applyAutoApprovalDecision(host, { decision: "deny", reason })
 
+		expect(denyAsk).toHaveBeenCalledWith(reason)
 		expect(denyAsk).toHaveBeenCalledTimes(1)
 		expect(approveAsk).not.toHaveBeenCalled()
 		expect(handleWebviewAskResponse).not.toHaveBeenCalled()

@@ -12,7 +12,8 @@ import { ClineAskResponse } from "../../shared/WebviewMessage"
 
 import { isWriteToolAction, isReadOnlyToolAction } from "./tools"
 import { isMcpToolAlwaysAllowed } from "./mcp"
-import { getCommandDecision } from "./commands"
+import { findDeniedCommand, getCommandDecision } from "./commands"
+import type { AutoDenyReason } from "./denyReason"
 
 // We have auto-approval actions for different categories.
 export type AutoApprovalState =
@@ -35,7 +36,7 @@ export type AutoApprovalStateOptions =
 
 export type CheckAutoApprovalResult =
 	| { decision: "approve" }
-	| { decision: "deny" }
+	| { decision: "deny"; reason: AutoDenyReason }
 	| { decision: "ask" }
 	| { decision: "respond"; askResponse: ClineAskResponse; text: string }
 
@@ -99,15 +100,14 @@ export async function checkAutoApproval({
 		}
 
 		if (state.alwaysAllowExecute === true) {
-			const decision = getCommandDecision(text, state.allowedCommands || [], state.deniedCommands || [])
-
-			if (decision === "auto_approve") {
-				return { decision: "approve" }
-			} else if (decision === "auto_deny") {
-				return { decision: "deny" }
-			} else {
-				return { decision: "ask" }
+			const denied = findDeniedCommand(text, state.allowedCommands || [], state.deniedCommands || [])
+			if (denied) {
+				return { decision: "deny", reason: { kind: "deniedCommand", ...denied } }
 			}
+
+			return getCommandDecision(text, state.allowedCommands || [], state.deniedCommands || []) === "auto_approve"
+				? { decision: "approve" }
+				: { decision: "ask" }
 		}
 	}
 
@@ -201,12 +201,14 @@ function checkAutopilot({
 		case "use_mcp_server":
 			return { decision: "approve" }
 
-		case "command":
+		case "command": {
 			// 拒否リストに当たるものだけ拒否し、許可リストに無いものも実行する。
-			return text &&
-				getCommandDecision(text, state.allowedCommands || [], state.deniedCommands || []) !== "auto_deny"
-				? { decision: "approve" }
-				: { decision: "deny" }
+			if (!text) {
+				return { decision: "deny", reason: { kind: "unknownTool" } }
+			}
+			const denied = findDeniedCommand(text, state.allowedCommands || [], state.deniedCommands || [])
+			return denied ? { decision: "deny", reason: { kind: "deniedCommand", ...denied } } : { decision: "approve" }
+		}
 
 		case "tool":
 			return checkAutopilotTool(state, text, isProtected)
@@ -231,7 +233,7 @@ function checkAutopilotTool(
 
 	// 何のツールか分からないものは実行しない。
 	if (!tool) {
-		return { decision: "deny" }
+		return { decision: "deny", reason: { kind: "unknownTool" } }
 	}
 
 	const isOutsideWorkspace = !!tool.isOutsideWorkspace
@@ -239,14 +241,16 @@ function checkAutopilotTool(
 	if (isReadOnlyToolAction(tool)) {
 		return !isOutsideWorkspace || state.alwaysAllowReadOnlyOutsideWorkspace === true
 			? { decision: "approve" }
-			: { decision: "deny" }
+			: { decision: "deny", reason: { kind: "outsideWorkspace", operation: "read" } }
 	}
 
 	if (isWriteToolAction(tool)) {
-		return (!isOutsideWorkspace || state.alwaysAllowWriteOutsideWorkspace === true) &&
-			(!isProtected || state.alwaysAllowWriteProtected === true)
+		if (isOutsideWorkspace && state.alwaysAllowWriteOutsideWorkspace !== true) {
+			return { decision: "deny", reason: { kind: "outsideWorkspace", operation: "write" } }
+		}
+		return !isProtected || state.alwaysAllowWriteProtected === true
 			? { decision: "approve" }
-			: { decision: "deny" }
+			: { decision: "deny", reason: { kind: "protected" } }
 	}
 
 	// どちらにも分類されないツール（webFetch・サブタスクなど）は、有効にしてあるので実行する。

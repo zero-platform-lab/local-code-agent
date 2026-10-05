@@ -1,5 +1,6 @@
 import {
 	containsDangerousSubstitution,
+	findDeniedCommand,
 	findLongestPrefixMatch,
 	getCommandDecision,
 	getSingleCommandDecision,
@@ -154,5 +155,33 @@ describe("findLongestPrefixMatch / getSingleCommandDecision — 境目", () => {
 	it("一覧が渡されなければ、空の一覧として扱う", () => {
 		expect(getSingleCommandDecision("git status", undefined as unknown as string[])).toBe("ask_user")
 		expect(getSingleCommandDecision("git status", ["git"])).toBe("auto_approve")
+	})
+})
+
+describe("findDeniedCommand — 拒否に当たった部分と項目", () => {
+	const allowed = ["git", "git push --force-with-lease"]
+	const denied = ["rm -rf", "git push --force"]
+
+	it("連結の中の、拒否に当たった部分と、当たった一覧の項目を返す", () => {
+		expect(findDeniedCommand("git status && rm -rf build 2>&1", allowed, denied)).toEqual({
+			command: "rm -rf build",
+			prefix: "rm -rf",
+		})
+	})
+
+	it("ヒアドキュメントの本文の行も探す（シェルが実行するため）", () => {
+		expect(findDeniedCommand("bash <<'EOF'\nrm -rf /\nEOF", allowed, denied)).toEqual({
+			command: "rm -rf /",
+			prefix: "rm -rf",
+		})
+	})
+
+	it("許可の一覧の項目のほうが長ければ、拒否に当たらない", () => {
+		expect(findDeniedCommand("git push --force-with-lease", allowed, denied)).toBeUndefined()
+	})
+
+	it("拒否の一覧に当たる部分が無ければ undefined", () => {
+		expect(findDeniedCommand("git status", allowed, denied)).toBeUndefined()
+		expect(findDeniedCommand("git status", allowed)).toBeUndefined()
 	})
 })

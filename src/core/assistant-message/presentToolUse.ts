@@ -1,5 +1,6 @@
 import type { TextBlockParam, ImageBlockParam } from "@openai-agent/types"
 import { serializeError } from "serialize-error"
+import { describeAutoDenyForModel, describeAutoDenyForUser } from "../auto-approval/denyReason"
 
 import { isAutopilotMode, type ToolName, type ClineAsk, type ToolProgressStatus } from "@openai-agent/types"
 
@@ -162,7 +163,7 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 		progressStatus?: ToolProgressStatus,
 		isProtected?: boolean,
 	) => {
-		const { response, text, images } = await cline.ask(
+		const { response, text, images, autoDenyReason } = await cline.ask(
 			type,
 			partialMessage,
 			false,
@@ -171,8 +172,12 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 		)
 
 		if (response !== "yesButtonClicked") {
-			// Handle both messageResponse and noButtonClicked with text.
-			if (text) {
+			// 自動の判定で拒否した。利用者が拒否したのではないので、理由を画面に出し、モデルにも
+			// 「設定による自動の拒否」として理由を返す。以前は何も出さず「The user denied」と返していた。
+			if (autoDenyReason) {
+				await cline.say("error", describeAutoDenyForUser(autoDenyReason))
+				pushToolResult(formatResponse.toolDeniedAutomatically(describeAutoDenyForModel(autoDenyReason)))
+			} else if (text) {
 				await cline.say("user_feedback", text, images)
 				pushToolResult(formatResponse.toolResult(formatResponse.toolDeniedWithFeedback(text), images))
 			} else {
@@ -263,7 +268,7 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 			cline.pushToolResultToUserContent({
 				type: "tool_result",
 				tool_use_id: sanitizeToolUseId(toolCallId),
-				content: typeof errorContent === "string" ? errorContent : "(validation error)",
+				content: errorContent,
 				is_error: true,
 			})
 

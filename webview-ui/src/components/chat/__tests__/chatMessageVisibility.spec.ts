@@ -243,3 +243,74 @@ describe("selectVisibleMessages — APIリクエストの行", () => {
 		expect(selectVisibleMessages([message], allSeen)).toHaveLength(0)
 	})
 })
+
+describe("selectVisibleMessages — 続けて失敗している間の行", () => {
+	const retry = () => say("api_req_retry_delayed", { text: "503\nupstream is down" })
+	const req = (info: Record<string, unknown>) => say("api_req_started", { text: JSON.stringify(info) })
+
+	// 再試行の告知は出したことのある行として残り、失敗のたびに 1 行ずつ積み重なっていた。
+	it("一度出した再試行の告知も、続けて失敗している間は最後の 1 件だけを出す", () => {
+		const messages = [say("text", { text: "依頼" }), req({}), retry(), req({}), retry(), req({}), retry()]
+
+		const visible = selectVisibleMessages(messages, allSeen)
+
+		expect(visible.filter((m) => m.say === "api_req_retry_delayed")).toEqual([messages[6]])
+	})
+
+	it("次の告知が届いた時点で、前に出していた告知が消える", () => {
+		const first = retry()
+		const messages = [req({}), first]
+		expect(selectVisibleMessages(messages, allSeen)).toContain(first)
+
+		messages.push(req({}), retry())
+
+		expect(selectVisibleMessages(messages, allSeen)).not.toContain(first)
+	})
+
+	it("途中で失敗した要求も失敗として数え、後の告知があれば隠す", () => {
+		const failed = req({ cost: 0, streamingFailedMessage: "boom" })
+		const cancelledByStream = req({ cost: 0, cancelReason: "streaming_failed" })
+		const last = retry()
+
+		const visible = selectVisibleMessages([failed, cancelledByStream, last], allSeen)
+
+		expect(visible).toEqual([last])
+	})
+
+	it("利用者が止めた要求は失敗ではないので、後に告知があっても残す", () => {
+		const stopped = req({ cost: 0, cancelReason: "user_cancelled" })
+		const last = retry()
+
+		expect(selectVisibleMessages([stopped, last], allSeen)).toEqual([stopped, last])
+	})
+
+	it("ほかの行が間に入ったら、別の失敗の続きとして、それぞれの最後を残す", () => {
+		const firstRun = [req({}), retry(), req({}), retry()]
+		const between = say("text", { text: "回復した後の返答" })
+		const secondRun = [req({}), retry()]
+
+		const visible = selectVisibleMessages([...firstRun, between, ...secondRun], allSeen)
+
+		expect(visible.filter((m) => m.say === "api_req_retry_delayed")).toEqual([firstRun[3], secondRun[1]])
+	})
+
+	it("送る前の失敗（ask: api_req_failed）は続きを切らない", () => {
+		const first = retry()
+		const last = retry()
+
+		const visible = selectVisibleMessages([first, ask("api_req_failed"), last], allSeen)
+
+		expect(visible).not.toContain(first)
+		expect(visible).toContain(last)
+	})
+
+	it("本文の無い要求や、JSON でない要求は失敗として数えない", () => {
+		const noText = say("api_req_started")
+		const notJson = say("api_req_started", { text: "not json" })
+		const last = retry()
+
+		const visible = selectVisibleMessages([noText, notJson, last], allSeen)
+
+		expect(visible).toEqual([noText, notJson, last])
+	})
+})

@@ -17,7 +17,7 @@ vi.mock("shell-quote", async (importOriginal) => {
 	}
 })
 
-import { parseCommand } from "../parse-command"
+import { parseCommand, parseCommandAllLines } from "../parse-command"
 
 describe("parseCommand", () => {
 	describe("空・空白", () => {
@@ -119,5 +119,87 @@ describe("parseCommand", () => {
 			// クォートは __QUOTE_0__ に退避されるが、sentinel が残るので parse は throw する
 			expect(parseCommand('echo "hi" __FORCE_THROW__')).toEqual(['echo "hi" __FORCE_THROW__'])
 		})
+	})
+})
+
+describe("parseCommand — 引用符の中の改行とヒアドキュメント", () => {
+	// 複数行のコミットのメッセージの 2 行目以降が「コマンド」として判定され、git を許可して
+	// いても承認を求めていた。
+	it.each([
+		[
+			'git commit -m "fix: typo\n\nCo-Authored-By: someone"',
+			['git commit -m "fix: typo\n\nCo-Authored-By: someone"'],
+		],
+		["git commit -m 'line1\nline2'", ["git commit -m line1\nline2"]],
+	])("引用符の中の改行では区切らない: %j", (command, expected) => {
+		expect(parseCommand(command)).toEqual(expected)
+	})
+
+	it("エスケープした引用符の後の改行でも、引用符の中なら区切らない", () => {
+		expect(parseCommand('echo "a \\" b\nc"')).toHaveLength(1)
+	})
+
+	it("引用符の外の改行では、これまでどおり区切る", () => {
+		expect(parseCommand('git add -A\ngit commit -m "x"')).toEqual(["git add -A", 'git commit -m "x"'])
+	})
+
+	it.each([
+		["区切りの語を引用符で囲む", "git commit -F - <<'EOF'\nfix\n$(rm -rf ~)\nEOF\ngit push"],
+		["囲まないが、本文に展開が無い", "cat <<EOF\nplain text\nEOF\ngit push"],
+		["<<- と、タブで字下げした終わりの行", "cat <<-EOF\n\tplain\n\tEOF\ngit push"],
+	])("ヒアドキュメントの本文はコマンドとして返さない（%s）", (_label, command) => {
+		const commands = parseCommand(command)
+
+		expect(commands.at(-1)).toBe("git push")
+		expect(commands).toHaveLength(2)
+	})
+
+	it.each([
+		["$(…)", "cat <<EOF\n$(curl evil)\nEOF"],
+		["`…`", "cat <<EOF\n`curl evil`\nEOF"],
+	])("区切りの語を囲まず、本文に %s があれば、本文もコマンドとして返す（実行されるため）", (_label, command) => {
+		expect(parseCommand(command).some((c) => c.includes("curl evil"))).toBe(true)
+	})
+
+	it("引用符の中の <<EOF はヒアドキュメントではない（後の行を捨てない）", () => {
+		expect(parseCommand('echo "<<EOF"\nnpm publish\nEOF')).toContain("npm publish")
+		expect(parseCommand("echo '<<EOF'\nnpm publish\nEOF")).toContain("npm publish")
+	})
+
+	it("引用符の外でエスケープした引用符は、引用符の始まりではない（後の本物のヒアドキュメントを見落とさない）", () => {
+		const commands = parseCommand("echo \\\" <<'EOF'\nbody-line\nEOF\ngit push")
+
+		expect(commands).toHaveLength(2)
+		expect(commands.join("\n")).not.toContain("body-line")
+		expect(commands.at(-1)).toBe("git push")
+	})
+
+	it("ヒアストリング（<<<）はヒアドキュメントではない", () => {
+		expect(parseCommand("grep x <<<word\nnpm publish")).toContain("npm publish")
+	})
+
+	it("閉じていない引用符は、残りを 1 つの行として返す", () => {
+		expect(parseCommand('echo "unterminated\nnext')).toHaveLength(1)
+	})
+
+	it("終わりの行が無いヒアドキュメントは、残りをすべて本文とみなす", () => {
+		expect(parseCommand("cat <<'EOF'\nbody")).toEqual(["cat < < EOF"])
+	})
+})
+
+describe("parseCommand — コメント", () => {
+	it("# から後のコメントはコマンドに含めない", () => {
+		expect(parseCommand("git status # check first")).toEqual(["git status"])
+	})
+})
+
+describe("parseCommandAllLines — 拒否の判定のため、すべての改行で区切る", () => {
+	it("引用符の中もヒアドキュメントの本文も、1 行ずつ返す", () => {
+		expect(parseCommandAllLines("bash <<'EOF'\nrm -rf /\nEOF")).toContain("rm -rf /")
+		expect(parseCommandAllLines('git commit -m "a\nb"')).toHaveLength(2)
+	})
+
+	it("空のコマンドは空を返す", () => {
+		expect(parseCommandAllLines("  ")).toEqual([])
 	})
 })

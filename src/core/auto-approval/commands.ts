@@ -1,4 +1,4 @@
-import { parseCommand } from "../../shared/parse-command"
+import { parseCommand, parseCommandAllLines } from "../../shared/parse-command"
 
 /**
  * Detect dangerous parameter substitutions that could lead to command execution.
@@ -114,94 +114,6 @@ export function findLongestPrefixMatch(command: string, prefixes: string[]): str
 }
 
 /**
- * Check if a single command should be auto-approved.
- * Returns true only for commands that explicitly match the allowlist
- * and either don't match the denylist or have a longer allowlist match.
- *
- * Special handling for wildcards: "*" in allowlist allows any command,
- * but denylist can still block specific commands.
- */
-export function isAutoApprovedSingleCommand(
-	command: string,
-	allowedCommands: string[],
-	deniedCommands?: string[],
-): boolean {
-	if (!command) {
-		return true
-	}
-
-	// If no allowlist configured, nothing can be auto-approved
-	if (!allowedCommands?.length) {
-		return false
-	}
-
-	// Check if wildcard is present in allowlist
-	const hasWildcard = allowedCommands.some((cmd) => cmd.toLowerCase() === "*")
-
-	// If no denylist provided (undefined), use simple allowlist logic
-	if (deniedCommands === undefined) {
-		const trimmedCommand = command.trim().toLowerCase()
-
-		return allowedCommands.some((prefix) => {
-			const lowerPrefix = prefix.toLowerCase()
-			// Handle wildcard "*" - it matches any command
-			return lowerPrefix === "*" || trimmedCommand.startsWith(lowerPrefix)
-		})
-	}
-
-	// Find longest matching prefix in both lists
-	const longestDeniedMatch = findLongestPrefixMatch(command, deniedCommands)
-	const longestAllowedMatch = findLongestPrefixMatch(command, allowedCommands)
-
-	// Special case: if wildcard is present and no denylist match, auto-approve
-	if (hasWildcard && !longestDeniedMatch) {
-		return true
-	}
-
-	// Must have an allowlist match to be auto-approved
-	if (!longestAllowedMatch) {
-		return false
-	}
-
-	// If no denylist match, auto-approve
-	if (!longestDeniedMatch) {
-		return true
-	}
-
-	// Both have matches - allowlist must be longer to auto-approve
-	return longestAllowedMatch.length > longestDeniedMatch.length
-}
-
-/**
- * Check if a single command should be auto-denied.
- * Returns true only for commands that explicitly match the denylist
- * and either don't match the allowlist or have a longer denylist match.
- */
-export function isAutoDeniedSingleCommand(
-	command: string,
-	allowedCommands: string[],
-	deniedCommands?: string[],
-): boolean {
-	if (!command) return false
-
-	// If no denylist configured, nothing can be auto-denied
-	if (!deniedCommands?.length) return false
-
-	// Find longest matching prefix in both lists
-	const longestDeniedMatch = findLongestPrefixMatch(command, deniedCommands)
-	const longestAllowedMatch = findLongestPrefixMatch(command, allowedCommands || [])
-
-	// Must have a denylist match to be auto-denied
-	if (!longestDeniedMatch) return false
-
-	// If no allowlist match, auto-deny
-	if (!longestAllowedMatch) return true
-
-	// Both have matches - denylist must be longer or equal to auto-deny
-	return longestDeniedMatch.length >= longestAllowedMatch.length
-}
-
-/**
  * Command approval decision types
  */
 export type CommandDecision = "auto_approve" | "auto_deny" | "ask_user"
@@ -262,19 +174,23 @@ export function getCommandDecision(
 		return "auto_approve"
 	}
 
-	// Parse into sub-commands (split by &&, ||, ;, |)
-	const subCommands = parseCommand(command)
-
-	// Check each sub-command and collect decisions
-	const decisions: CommandDecision[] = subCommands.map((cmd) => {
+	const decide = (subCommand: string) =>
 		// Remove simple PowerShell-like redirections (e.g. 2>&1) before checking
-		const cmdWithoutRedirection = cmd.replace(/\d*>&\d*/, "").trim()
+		getSingleCommandDecision(subCommand.replace(/\d*>&\d*/, "").trim(), allowedCommands, deniedCommands)
 
-		return getSingleCommandDecision(cmdWithoutRedirection, allowedCommands, deniedCommands)
-	})
+	// 承認なしの判定は、シェルと同じ区切り方で行う（引用符の中の改行やヒアドキュメントの本文では
+	// 区切らない）。以前は複数行のコミットのメッセージの 2 行目以降まで判定し、git を許可して
+	// いても承認を求めていた。連結の中の `cd <ディレクトリ>` も判定に回さない。移動するだけで
+	// 何も実行しないのに、`cd src && npm test` が毎回承認を求めていた。引数の中の `$(…)` は
+	// parseCommand が別のコマンドとして取り出すので、判定から漏れない。
+	const decisions: CommandDecision[] = parseCommand(command)
+		.filter((subCommand) => !isChangeDirectory(subCommand))
+		.map(decide)
 
-	// If any sub-command is denied, deny the whole command
-	if (decisions.includes("auto_deny")) {
+	// **拒否は、すべての改行で区切った結果でも判定する。** 引用符の中やヒアドキュメントの本文の
+	// 行も拒否の一覧と照らす。`bash <<'EOF'` の本文はシェルが実行するので、ここを緩めると、
+	// これまで拒否していた `rm -rf` が通るようになる。
+	if ([...decisions, ...parseCommandAllLines(command).map(decide)].includes("auto_deny")) {
 		return "auto_deny"
 	}
 
@@ -290,6 +206,11 @@ export function getCommandDecision(
 
 	// Otherwise, ask user
 	return "ask_user"
+}
+
+/** 引数が 1 つまでの `cd` か（`cd`・`cd src`・`cd "a b"`）。`cd a b` のように引数が 2 つ以上なら当たらない。 */
+function isChangeDirectory(subCommand: string): boolean {
+	return /^cd(\s+("[^"]*"|'[^']*'|[^\s"';&|<>]+))?$/.test(subCommand.trim())
 }
 
 /**

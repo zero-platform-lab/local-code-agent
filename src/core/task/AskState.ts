@@ -1,6 +1,8 @@
 import type { ClineAskResponse } from "../../shared/WebviewMessage"
 import type { ClineMessage } from "@openai-agent/types"
 
+import type { AutoDenyReason } from "../auto-approval/denyReason"
+
 /**
  * Task の ask 系状態（webview に投げる ask とその応答）を凝集した collaborator。
  *
@@ -16,6 +18,8 @@ export class AskState {
 	askResponse?: ClineAskResponse
 	askResponseText?: string
 	askResponseImages?: string[]
+	/** 自動の判定で拒否したときの理由。利用者が拒否を押したときは無い。 */
+	autoDenyReason?: AutoDenyReason
 	lastMessageTs?: number
 
 	idleAsk?: ClineMessage
@@ -27,6 +31,7 @@ export class AskState {
 		this.askResponse = undefined
 		this.askResponseText = undefined
 		this.askResponseImages = undefined
+		this.autoDenyReason = undefined
 	}
 
 	/** ask status 3 field をクリア。resumeAfterDelegation・awaitAskResponseAndFinalize で使用。 */

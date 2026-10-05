@@ -275,10 +275,11 @@
 	"commandOutput": "Command Output",
 	"commandExecution": {
 		"abort": "Abort",
+		"title": "Command",
 		"running": "Running",
 		"pid": "PID: {{pid}}",
 		"exitStatus": "Exited with status {{exitCode}}",
-		"manageCommands": "Auto-approved commands",
+		"manageCommands": "Command permissions",
 		"addToAllowed": "Add to allowed list",
 		"removeFromAllowed": "Remove from allowed list",
 		"addToDenied": "Add to denied list",

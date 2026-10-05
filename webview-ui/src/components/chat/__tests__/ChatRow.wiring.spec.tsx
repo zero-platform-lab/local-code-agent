@@ -67,9 +67,11 @@ vi.mock("../Markdown", () => ({
 		</div>
 	),
 }))
+// 本物と同じく見出し（title）も描く。描かないと、見出しの文言の誤りを試験が見逃す。
 vi.mock("../CommandExecution", () => ({
-	CommandExecution: ({ text, executionId }: any) => (
+	CommandExecution: ({ text, executionId, title }: any) => (
 		<div data-testid="command-execution" data-execution-id={executionId}>
+			{title}
 			{text}
 		</div>
 	),
@@ -1260,8 +1262,22 @@ describe("ChatRow wiring", () => {
 		it("renders a say type that has a title but no dedicated block", () => {
 			renderRow({ say: "command" as any, text: "npm run build" })
 
-			expect(screen.getByText("chat:commandExecution.running")).toBeInTheDocument()
+			expect(screen.getByText("chat:commandExecution.title")).toBeInTheDocument()
 			expect(screen.getByTestId("markdown")).toHaveTextContent("npm run build")
+		})
+
+		// 以前は承認待ちでも、自動で拒否されて実行していなくても「実行中」と出ていた。
+		it("コマンドの行は、実行している間だけ「実行中」と出し、それ以外は「コマンド」と出す", () => {
+			const command = { type: "ask", ask: "command", text: "npm run build" } as const
+			const running = { ...command, text: "npm run build\nOutput:\nbuilding" }
+
+			const { unmount } = renderRow(command, { isLast: true, lastModifiedMessage: running })
+			expect(screen.getByText("chat:commandExecution.running")).toBeInTheDocument()
+			unmount()
+
+			renderRow(command, { isLast: true, lastModifiedMessage: command })
+			expect(screen.getByText("chat:commandExecution.title")).toBeInTheDocument()
+			expect(screen.queryByText("chat:commandExecution.running")).not.toBeInTheDocument()
 		})
 
 		it("renders an empty mistake limit message", () => {

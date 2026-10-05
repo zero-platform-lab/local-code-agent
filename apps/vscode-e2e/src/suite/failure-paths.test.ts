@@ -191,4 +191,53 @@ suite("Failure paths against the fake endpoint", function () {
 		const conversation = JSON.stringify(second.messages)
 		assert.ok(conversation.includes("Exit code: 3"), "終了コードがモデルへ伝わっている")
 	})
+
+	// 自動の判定で拒否したとき、以前は画面に何も出ず、モデルには「The user denied」と返っていた。
+	// 判定 → タスク → 承認の処理 → 画面とモデル、の継ぎ目を本物の拡張で 1 本に繋いで確かめる。
+	test("tells both the user and the model why a command was denied automatically", async () => {
+		const fake = globalThis.fakeOpenAiServer
+		assert.ok(fake, "フェイクサーバが必要（OPENAI_BASE_URL を設定した実行では対象外）")
+
+		const before = fake.requests.length
+		fake.enqueue(
+			{
+				kind: "tool",
+				name: "execute_command",
+				arguments: { command: "echo start && rm -rf ./e2e-should-not-exist", cwd: null, timeout: null },
+			},
+			{ kind: "tool", name: "attempt_completion", arguments: { result: "stopped after the denial" } },
+		)
+
+		const collected = collectMessages()
+
+		await globalThis.api.startNewTask({
+			configuration: {
+				mode: "code",
+				autonomyMode: "auto",
+				autoApprovalEnabled: true,
+				alwaysAllowExecute: true,
+				allowedCommands: ["echo"],
+				deniedCommands: ["rm -rf"],
+			} as never,
+			text: "Run a command that is on the denied list.",
+		})
+
+		await waitFor(() => collected.some((message) => message.say === "completion_result" && !message.partial), {
+			timeout: 60_000,
+		})
+
+		// 画面：拒否の理由の行が出ている（当たった部分と一覧の項目を含む）。
+		const notice = collected.find(
+			(message) => message.say === "error" && message.text?.includes("rm -rf ./e2e-should-not-exist"),
+		)
+		assert.ok(notice, `拒否の理由が画面に出ている: ${JSON.stringify(collected.filter((m) => m.say === "error"))}`)
+		assert.ok(notice.text?.includes("rm -rf"), "当たった一覧の項目を示している")
+
+		// モデル：利用者の拒否ではなく、設定による自動の拒否として理由が返っている。
+		const [, second] = fake.requests.slice(before)
+		assert.ok(second, "拒否を伝えるための次のリクエストがある")
+		const conversation = JSON.stringify(second.messages)
+		assert.ok(conversation.includes("auto-approval settings"), "設定による自動の拒否だと伝えている")
+		assert.ok(!conversation.includes("The user denied this operation"), "利用者が拒否したとは伝えていない")
+	})
 })

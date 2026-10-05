@@ -1,4 +1,5 @@
 import pWaitFor from "p-wait-for"
+import type { AutoDenyReason } from "../auto-approval/denyReason"
 
 import type { ClineAsk, ClineAskResponse, QueuedMessage } from "@openai-agent/types"
 import { AgentEventName } from "@openai-agent/types"
@@ -41,7 +42,7 @@ export interface AwaitAskResponseAndFinalizeInput {
 export async function awaitAskResponseAndFinalize(
 	host: AwaitAskResponseAndFinalizeHost,
 	input: AwaitAskResponseAndFinalizeInput,
-): Promise<{ response: ClineAskResponse; text?: string; images?: string[] }> {
+): Promise<{ response: ClineAskResponse; text?: string; images?: string[]; autoDenyReason?: AutoDenyReason }> {
 	const { askTs, timeouts, type, shouldDrainQueuedMessageForAsk } = input
 
 	// Wait for askResponse to be set
@@ -81,6 +82,7 @@ export async function awaitAskResponseAndFinalize(
 		response: host.askState.askResponse!,
 		text: host.askState.askResponseText,
 		images: host.askState.askResponseImages,
+		autoDenyReason: host.askState.autoDenyReason,
 	}
 	host.askState.resetResponse()
 

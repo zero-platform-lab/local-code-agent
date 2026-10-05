@@ -285,5 +285,14 @@
 			"confirmClearAll": "Clear all {{files}} File mapping file(s) ({{fileCount}} mapping(s)) and the Session mapping ({{sessionCount}} mapping(s))? They cannot be restored afterward.",
 			"clearedAll": "Cleared {{files}} File mapping file(s) ({{fileCount}} mapping(s)) and the Session mapping ({{sessionCount}} mapping(s))."
 		}
+	},
+	"autoDeny": {
+		"deniedCommand": "Denied automatically: \"{{command}}\" matches \"{{prefix}}\" on the denied-command list. To run it, review the denied-command list or run it yourself.",
+		"outsideWorkspace": {
+			"read": "Denied automatically: reading files outside the workspace is not allowed by your settings.",
+			"write": "Denied automatically: writing files outside the workspace is not allowed by your settings."
+		},
+		"protected": "Denied automatically: writing to protected files (such as .agent rules and .vscode settings) is not allowed by your settings.",
+		"unknownTool": "Denied automatically: the tool request could not be interpreted."
 	}
 }

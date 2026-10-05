@@ -121,6 +121,25 @@ describe("Task.ask の応答と繰り返しの判定", () => {
 		expect(task.toolRepetitionDetector.check(tool).allowExecution).toBe(false)
 	})
 
+	// 自動の拒否は、理由を ask の戻り値で返す。presentToolUse がそれを画面とモデルへ伝える。
+	// 以前は理由を持たず、利用者の拒否と区別できなかった。
+	it("自動の拒否（autoDenyAsk）は、理由を ask の戻り値に載せ、次の ask には残さない", async () => {
+		const task = await makeTask()
+		const reason = { kind: "deniedCommand", command: "rm -rf build", prefix: "rm -rf" } as const
+
+		const denied = task.ask("tool", "run npm test?", false)
+		setTimeout(() => task.autoDenyAsk(reason), 0)
+		const result = await denied
+
+		expect(result).toMatchObject({ response: "noButtonClicked", autoDenyReason: reason })
+		// 自動の拒否も人の応答ではないので、回数を残す（denyAsk と同じ）。
+		expect(task.toolRepetitionDetector.check(tool).allowExecution).toBe(false)
+
+		const next = task.ask("tool", "run npm test?", false)
+		setTimeout(() => task.handleUserAskResponse("noButtonClicked"), 0)
+		expect((await next).autoDenyReason).toBeUndefined()
+	})
+
 	it("画面からの応答（handleUserAskResponse）でも、次の同じ呼び出しを通す", async () => {
 		const task = await makeTask()
 

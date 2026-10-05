@@ -242,7 +242,11 @@ export const ChatRowContent = ({
 					) : (
 						<TerminalSquare className="size-4" aria-label="Terminal icon" />
 					),
-					<span style={{ color: normalColor }}>{t("chat:commandExecution.running")}</span>,
+					// 実行している間だけ「実行中」と出す。以前は承認待ちでも、自動で拒否されて実行して
+					// いなくても「実行中」と出ていた。
+					<span style={{ color: normalColor }}>
+						{t(isCommandExecuting ? "chat:commandExecution.running" : "chat:commandExecution.title")}
+					</span>,
 				]
 			case "use_mcp_server":
 				const mcpServerUse = safeJsonParse<ClineAskUseMcpServer>(message.text)

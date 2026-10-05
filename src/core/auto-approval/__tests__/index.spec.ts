@@ -849,3 +849,79 @@ describe("checkAutoApproval", () => {
 		})
 	})
 })
+
+describe("checkAutoApproval — 拒否の理由", () => {
+	// 以前は理由を持たず、利用者が拒否したのと同じ扱いだった。画面には何も出ず、モデルには
+	// 「The user denied this operation.」と返っていた。
+	const base = {
+		autoApprovalEnabled: true,
+		alwaysAllowReadOnly: true,
+		alwaysAllowWrite: true,
+		alwaysAllowExecute: true,
+		allowedCommands: ["git", "npm"],
+		deniedCommands: ["rm -rf", "git push --force"],
+	}
+	const autopilot = { ...base, autonomyMode: "autopilot" as const }
+
+	it.each([
+		["Auto", base],
+		["Autopilot", autopilot],
+	])("%s：拒否の一覧に当たったコマンドの部分と、一覧の項目を返す", async (_label, state) => {
+		const result = await checkAutoApproval({ state, ask: "command", text: "npm test && rm -rf build" })
+
+		expect(result).toEqual({
+			decision: "deny",
+			reason: { kind: "deniedCommand", command: "rm -rf build", prefix: "rm -rf" },
+		})
+	})
+
+	it("Autopilot：空のコマンドは、解釈できない指示として拒否する", async () => {
+		expect(await checkAutoApproval({ state: autopilot, ask: "command", text: "" })).toEqual({
+			decision: "deny",
+			reason: { kind: "unknownTool" },
+		})
+	})
+
+	it.each([
+		[
+			"外側の読み取り",
+			toolText({ tool: "readFile", path: "/etc/x", isOutsideWorkspace: true }),
+			false,
+			{ kind: "outsideWorkspace", operation: "read" },
+		],
+		[
+			"外側への書き込み",
+			toolText({ tool: "editedExistingFile", path: "/etc/x", isOutsideWorkspace: true }),
+			false,
+			{ kind: "outsideWorkspace", operation: "write" },
+		],
+		[
+			"保護対象への書き込み",
+			toolText({ tool: "editedExistingFile", path: ".agentignore" }),
+			true,
+			{ kind: "protected" },
+		],
+		[
+			"外側かつ保護対象（外側を先に伝える）",
+			toolText({ tool: "editedExistingFile", path: "/etc/x", isOutsideWorkspace: true }),
+			true,
+			{ kind: "outsideWorkspace", operation: "write" },
+		],
+		["解釈できないツール", "{壊れた", false, { kind: "unknownTool" }],
+	])("Autopilot：%s", async (_label, text, isProtected, reason) => {
+		expect(await checkAutoApproval({ state: autopilot, ask: "tool", text, isProtected })).toEqual({
+			decision: "deny",
+			reason,
+		})
+	})
+
+	it("Autopilot：外側への書き込みを許していても、保護対象なら保護対象として拒否する", async () => {
+		const state = { ...autopilot, alwaysAllowWriteOutsideWorkspace: true }
+		const text = toolText({ tool: "editedExistingFile", path: "/etc/x", isOutsideWorkspace: true })
+
+		expect(await checkAutoApproval({ state, ask: "tool", text, isProtected: true })).toEqual({
+			decision: "deny",
+			reason: { kind: "protected" },
+		})
+	})
+})

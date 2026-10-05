@@ -8,6 +8,7 @@ import type {
 	ToolName,
 	ToolProgressStatus,
 } from "@openai-agent/types"
+import type { AutoDenyReason } from "../auto-approval/denyReason"
 
 import type { ApiHandler } from "../../api/types"
 import type { TaskProviderRef } from "../task/taskProviderRef"
@@ -60,7 +61,7 @@ export interface PresentAssistantMessageCline {
 		partial?: boolean,
 		progressStatus?: ToolProgressStatus,
 		isProtected?: boolean,
-	): Promise<{ response: ClineAskResponse; text?: string; images?: string[] }>
+	): Promise<{ response: ClineAskResponse; text?: string; images?: string[]; autoDenyReason?: AutoDenyReason }>
 	say(
 		type: ClineSay,
 		text?: string,

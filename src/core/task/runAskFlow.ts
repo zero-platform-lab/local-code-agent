@@ -1,4 +1,5 @@
 import type { ClineAsk, ClineAskResponse, ClineMessage, ToolProgressStatus } from "@openai-agent/types"
+import type { AutoDenyReason } from "../auto-approval/denyReason"
 
 import { checkAutoApproval } from "../auto-approval"
 
@@ -49,7 +50,7 @@ export async function runAskFlow(
 	partial: boolean | undefined,
 	progressStatus: ToolProgressStatus | undefined,
 	isProtected: boolean | undefined,
-): Promise<{ response: ClineAskResponse; text?: string; images?: string[] }> {
+): Promise<{ response: ClineAskResponse; text?: string; images?: string[]; autoDenyReason?: AutoDenyReason }> {
 	const { host } = deps
 
 	// If this Cline instance was aborted by the provider, then the only

@@ -5,6 +5,7 @@ import os from "os"
 import crypto from "crypto"
 import { v7 as uuidv7 } from "uuid"
 import EventEmitter from "events"
+import type { AutoDenyReason } from "../auto-approval/denyReason"
 
 import {
 	type TaskLike,
@@ -446,7 +447,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		partial?: boolean,
 		progressStatus?: ToolProgressStatus,
 		isProtected?: boolean,
-	): Promise<{ response: ClineAskResponse; text?: string; images?: string[] }> {
+	): Promise<{ response: ClineAskResponse; text?: string; images?: string[]; autoDenyReason?: AutoDenyReason }> {
 		return runAskFlow({ host: this as never }, type, text, partial, progressStatus, isProtected)
 	}
 
@@ -472,6 +473,12 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 
 	public denyAsk({ text, images }: { text?: string; images?: string[] } = {}) {
 		this.handleWebviewAskResponse("noButtonClicked", text, images)
+	}
+
+	/** 自動の判定で拒否する。利用者の拒否と区別できるよう、理由を承認待ちの状態に残す。 */
+	public autoDenyAsk(reason: AutoDenyReason) {
+		this.askState.autoDenyReason = reason
+		this.handleWebviewAskResponse("noButtonClicked")
 	}
 
 	public supersedePendingAsk(): void {

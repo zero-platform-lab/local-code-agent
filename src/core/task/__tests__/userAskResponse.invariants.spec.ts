@@ -69,7 +69,8 @@ describe("ask への応答の入口", () => {
 
 	it("回数を残す入口を呼ぶのは、自動承認と Task 自身だけ", async () => {
 		expect(await callSites(/\.handleWebviewAskResponse\(/g)).toEqual([
-			// approveAsk・denyAsk（自動承認・自動拒否が呼ぶ）と、handleUserAskResponse の中
+			// approveAsk・denyAsk・autoDenyAsk（自動承認・自動拒否が呼ぶ）と、handleUserAskResponse の中
+			"core/task/Task.ts",
 			"core/task/Task.ts",
 			"core/task/Task.ts",
 			"core/task/Task.ts",

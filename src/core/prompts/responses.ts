@@ -11,6 +11,14 @@ export const formatResponse = {
 			message: "The user denied this operation.",
 		}),
 
+	/** 自動の判定による拒否。利用者の拒否（toolDenied）と区別し、理由を伝える。 */
+	toolDeniedAutomatically: (reason: string) =>
+		JSON.stringify({
+			status: "denied",
+			deniedBy: "auto-approval settings",
+			message: reason,
+		}),
+
 	toolDeniedWithFeedback: (feedback?: string) =>
 		JSON.stringify({
 			status: "denied",

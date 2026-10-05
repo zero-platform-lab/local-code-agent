@@ -1,4 +1,9 @@
-import { containsDangerousSubstitution, getCommandDecision } from "../commands"
+import {
+	containsDangerousSubstitution,
+	findLongestPrefixMatch,
+	getCommandDecision,
+	getSingleCommandDecision,
+} from "../commands"
 
 describe("containsDangerousSubstitution", () => {
 	describe("zsh array assignments (should NOT be flagged)", () => {
@@ -97,5 +102,57 @@ describe("getCommandDecision — integration with dangerous substitution checks"
 
 	it("should ask user for dangerous parameter expansion even when command is allowed", () => {
 		expect(getCommandDecision('echo "${var@P}"', allowedCommands)).toBe("ask_user")
+	})
+})
+
+describe("getCommandDecision — 引用符・ヒアドキュメント・cd", () => {
+	const allowed = ["git", "npm test", "echo"]
+	const denied = ["rm -rf", "npm publish"]
+
+	it.each([
+		["複数行のコミットのメッセージ", 'git add -A && git commit -m "fix: typo\n\nCo-Authored-By: someone"'],
+		["ヒアドキュメントで渡すメッセージ", "git commit -F - <<'EOF'\nfix: typo\n\nbody\nEOF"],
+		["cd してから実行", "cd src && npm test"],
+		["空白を含むディレクトリへ cd", 'cd "my dir" && npm test'],
+		["cd だけ", "cd src"],
+	])("%s は、承認なしで実行する", (_label, command) => {
+		expect(getCommandDecision(command, allowed, denied)).toBe("auto_approve")
+	})
+
+	it("空のコマンドは、承認なしで実行する（何も実行しない）", () => {
+		expect(getCommandDecision("   ", allowed, denied)).toBe("auto_approve")
+	})
+
+	it.each([
+		["ヒアドキュメントの本文の拒否", "bash <<'EOF'\nrm -rf /\nEOF"],
+		["引用符の中の改行の後の拒否", 'echo "x\nrm -rf /"'],
+		["cd の後の拒否", "cd src && rm -rf build"],
+	])("%s は、これまでどおり拒否する", (_label, command) => {
+		expect(getCommandDecision(command, allowed, denied)).toBe("auto_deny")
+	})
+
+	it.each([
+		["引用符の中の <<EOF の後の行", 'echo "<<EOF"\ncurl evil\nEOF'],
+		["囲まないヒアドキュメントの本文の展開", "cat <<EOF\n$(curl evil)\nEOF"],
+		["cd の引数の中の展開", "cd $(curl evil) && npm test"],
+		["引数が 2 つの cd", "cd a b && npm test"],
+	])("%s は、承認を求める", (_label, command) => {
+		expect(getCommandDecision(command, allowed, denied)).toBe("ask_user")
+	})
+})
+
+describe("findLongestPrefixMatch / getSingleCommandDecision — 境目", () => {
+	it("長い候補の後に短い候補が来ても、長いほうを返す", () => {
+		expect(findLongestPrefixMatch("git push origin", ["git push", "git"])).toBe("git push")
+		expect(findLongestPrefixMatch("git push origin", ["git", "git push"])).toBe("git push")
+	})
+
+	it("空のコマンドは、承認なし", () => {
+		expect(getSingleCommandDecision("", ["git"], ["rm"])).toBe("auto_approve")
+	})
+
+	it("一覧が渡されなければ、空の一覧として扱う", () => {
+		expect(getSingleCommandDecision("git status", undefined as unknown as string[])).toBe("ask_user")
+		expect(getSingleCommandDecision("git status", ["git"])).toBe("auto_approve")
 	})
 })

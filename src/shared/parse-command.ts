@@ -18,9 +18,25 @@ export function parseCommand(command: string): string[] {
 		return []
 	}
 
-	// Split by newlines first (handle different line ending formats)
-	// This regex splits on \r\n (Windows), \n (Unix), or \r (old Mac)
-	const lines = command.split(/\r\n|\r|\n/)
+	// 改行で区切るが、引用符の中の改行とヒアドキュメントの本文では区切らない（splitLogicalLines）。
+	return parseLines(splitLogicalLines(command))
+}
+
+/**
+ * すべての改行で区切る（引用符の中も、ヒアドキュメントの本文も 1 行ずつコマンドとして扱う）。
+ *
+ * 拒否の判定に使う。区切りすぎる側に倒れるので、本文の中の `rm -rf` のような行も拒否の一覧と
+ * 照らせる。`bash <<'EOF'` の本文はシェルが実行するので、拒否の判定から外すと弱くなる。
+ */
+export function parseCommandAllLines(command: string): string[] {
+	if (!command?.trim()) {
+		return []
+	}
+
+	return parseLines(command.split(/\r\n|\r|\n/))
+}
+
+function parseLines(lines: string[]): string[] {
 	const allCommands: string[] = []
 
 	for (const line of lines) {
@@ -35,6 +51,118 @@ export function parseCommand(command: string): string[] {
 	}
 
 	return allCommands
+}
+
+/** ヒアドキュメントの開始（`<<EOF`・`<<-EOF`・`<<'EOF'`・`<<"EOF"`）。`<<<`（ヒアストリング）は除く。 */
+const HEREDOC_START = /(?<!<)<<(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/g
+
+/**
+ * コマンドを、シェルが改行で区切る単位（論理行）に分ける。
+ *
+ * - **引用符の中の改行では区切らない。** 引用符の中は 1 つの文字列である。以前は単純に改行で
+ *   区切っていたため、複数行のコミットのメッセージ（`git commit -m "1 行目⏎⏎Co-Authored-By: …"`）
+ *   の 2 行目以降が「コマンド」として判定され、git を許可していても承認を求めていた。
+ * - **ヒアドキュメントの本文はコマンドではない。** 本文の行は捨てる。ただし区切りの語を引用符で
+ *   囲まない形（`<<EOF`）では、本文の `$(…)` と `` `…` `` が実行される。その場合は本文を
+ *   コマンドとして残し、判定に回す（許可の一覧に当たらなければ承認を求める）。
+ */
+function splitLogicalLines(command: string): string[] {
+	const physical = command.split(/\r\n|\r|\n/)
+	const lines: string[] = []
+	let current: string | undefined
+	let quote: "'" | '"' | undefined
+
+	for (let i = 0; i < physical.length; i++) {
+		const line = physical[i]
+		current = current === undefined ? line : `${current}\n${line}`
+		quote = scanQuoteState(line, quote)
+		if (quote) {
+			continue
+		}
+
+		const logicalLine = current
+		lines.push(logicalLine)
+		current = undefined
+
+		// 引用符の中の `<<EOF` は文字列なので、`<<` が引用符の外にあるものだけを拾う。拾うと、
+		// `echo "<<EOF"` の後の行を本文として捨て、判定から漏らしてしまう。
+		const heredoc = findHeredocStart(logicalLine)
+		if (!heredoc) {
+			continue
+		}
+		const [, dash, delimiterQuote, delimiter] = heredoc
+		const body: string[] = []
+		while (i + 1 < physical.length) {
+			const next = physical[++i]
+			if ((dash ? next.replace(/^\t+/, "") : next) === delimiter) {
+				break
+			}
+			body.push(next)
+		}
+		if (!delimiterQuote && body.some((bodyLine) => /\$\(|`/.test(bodyLine))) {
+			lines.push(...body)
+		}
+	}
+
+	// 閉じていない引用符は、そのまま 1 行として残す（判定は承認を求める側へ倒れる）。
+	if (current !== undefined) {
+		lines.push(current)
+	}
+	return lines
+}
+
+/** 引用符の外にある、最初のヒアドキュメントの開始。 */
+function findHeredocStart(line: string): RegExpExecArray | undefined {
+	const quoted = quotedPositions(line)
+	for (const match of line.matchAll(HEREDOC_START)) {
+		if (!quoted[match.index]) {
+			return match as RegExpExecArray
+		}
+	}
+	return undefined
+}
+
+/** 各文字が引用符の中（引用符そのものを含む）にあるか。閉じていない引用符は、行の終わりまでを中とする。 */
+function quotedPositions(line: string): boolean[] {
+	const quoted: boolean[] = []
+	let quote: "'" | '"' | undefined
+	for (let i = 0; i < line.length; i++) {
+		const char = line[i]
+		if (quote) {
+			quoted[i] = true
+			if (quote === '"' && char === "\\") {
+				quoted[++i] = true
+			} else if (char === quote) {
+				quote = undefined
+			}
+		} else if (char === "\\") {
+			quoted[i] = quoted[++i] = false
+		} else if (char === "'" || char === '"') {
+			quote = char
+			quoted[i] = true
+		} else {
+			quoted[i] = false
+		}
+	}
+	return quoted
+}
+
+/** 1 行を読み終えた時点の引用符の状態。`\` によるエスケープは二重引用符の外と中でだけ効く。 */
+function scanQuoteState(line: string, start: "'" | '"' | undefined): "'" | '"' | undefined {
+	let quote = start
+	for (let i = 0; i < line.length; i++) {
+		const char = line[i]
+		if (quote === "'") {
+			if (char === "'") quote = undefined
+		} else if (char === "\\") {
+			i++
+		} else if (char === quote) {
+			quote = undefined
+		} else if (!quote && (char === "'" || char === '"')) {
+			quote = char
+		}
+	}
+	return quote
 }
 
 /**

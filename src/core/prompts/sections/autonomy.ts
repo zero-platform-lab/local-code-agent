@@ -15,6 +15,25 @@ import type { AutonomyMode } from "@openai-agent/types"
 interface AutonomyPromptContext {
 	/** `update_todo_list` が提示されているか（`todoListEnabled === false` で外れる） */
 	todoListEnabled: boolean
+	/** 承認なしで実行できるコマンドの前方一致の一覧 */
+	allowedCommands: string[]
+}
+
+/**
+ * Auto でコマンドを承認なしで実行できる条件（`src/core/auto-approval/commands.ts` の
+ * `getCommandDecision`）。モデルが知らないと、`cd dir && …` や一覧に無いコマンドとの連結を
+ * 作り、毎回承認で止まる。
+ */
+function commandApprovalRules(allowedCommands: string[]): string {
+	const list = allowedCommands.includes("*")
+		? "The allowed list contains `*`, so every command part that is not on the denied list counts as allowed."
+		: allowedCommands.length > 0
+			? `Allowed command prefixes: ${allowedCommands.map((command) => `\`${command}\``).join(", ")}.`
+			: "The allowed list is empty, so every command requires approval."
+
+	return `How commands are judged: a command is split at \`&&\`, \`||\`, \`;\`, \`|\` and line breaks (not inside quotes or heredoc bodies), and each part is matched by prefix against the allowed list. It runs without asking only when every part matches; one unmatched part makes the whole command wait for approval. A \`cd <dir>\` part is ignored, but prefer setting the \`cwd\` parameter over chaining \`cd\`. Do not chain unrelated commands just to save a step.
+
+${list}`
 }
 
 /**
@@ -57,9 +76,11 @@ Every tool use requires the user's explicit approval before it runs. Expect an a
 
 Reading files and editing files run without asking. Running commands still requires the user's approval each time. Proceed through reads and edits without pausing for confirmation, and batch your command usage so the user is interrupted as little as possible.`,
 
-	auto: () => `The current autonomy mode is **Auto**.
+	auto: ({ allowedCommands }) => `The current autonomy mode is **Auto**.
 
-Reading files, editing files, and running allowed commands all run without asking. This is not unrestricted: commands matching the user's denied-command list are blocked outright, and commands outside the allowed list still require approval. Work through the task continuously and only stop when it is done or genuinely blocked.`,
+Reading files, editing files, and running allowed commands all run without asking. This is not unrestricted: commands matching the user's denied-command list are blocked outright, and commands outside the allowed list still require approval. Work through the task continuously and only stop when it is done or genuinely blocked.
+
+${commandApprovalRules(allowedCommands)}`,
 
 	autopilot: () => `The current autonomy mode is **Autopilot**.
 
@@ -79,7 +100,11 @@ ${planInstructions(ctx)}`,
 /**
  * 現在の自律モードを説明するセクションを返す。モードが未指定なら空文字（呼び出し側で落とす）。
  */
-export function getAutonomySection(autonomyMode?: AutonomyMode, todoListEnabled: boolean = true): string {
+export function getAutonomySection(
+	autonomyMode?: AutonomyMode,
+	todoListEnabled: boolean = true,
+	allowedCommands: string[] = [],
+): string {
 	if (!autonomyMode) {
 		return ""
 	}
@@ -88,5 +113,5 @@ export function getAutonomySection(autonomyMode?: AutonomyMode, todoListEnabled:
 
 AUTONOMY MODE
 
-${AUTONOMY_DESCRIPTIONS[autonomyMode]({ todoListEnabled })}`
+${AUTONOMY_DESCRIPTIONS[autonomyMode]({ todoListEnabled, allowedCommands })}`
 }

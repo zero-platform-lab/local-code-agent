@@ -83,6 +83,12 @@ describe("buildSystemPrompt", () => {
 		expect(optionsArg()).toMatchObject({ todoListEnabled: false, enableSubfolderRules: true })
 	})
 
+	it("自律モードと許可の一覧を、状態から SYSTEM_PROMPT に渡す（Auto の節に一覧を載せるため）", async () => {
+		await buildSystemPrompt(makeDeps({ state: { autonomyMode: "auto", allowedCommands: ["git", "npm test"] } }))
+
+		expect(optionsArg()).toMatchObject({ autonomyMode: "auto", allowedCommands: ["git", "npm test"] })
+	})
+
 	it("MCP hub が取得できなければ throw する", async () => {
 		mockedGetInstance.mockResolvedValue(undefined)
 

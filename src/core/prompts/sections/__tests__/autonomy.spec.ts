@@ -144,4 +144,41 @@ describe("getAutonomySection", () => {
 			}
 		})
 	})
+
+	describe("auto のコマンドの判定の決まり", () => {
+		// 決まりを知らないと、モデルは `cd dir && …` や一覧に無いコマンドとの連結を作り、
+		// 毎回承認で止まる。
+		it("連結を区切って 1 つずつ前方一致で判定し、すべて当たったときだけ承認なしになると伝える", () => {
+			const section = getAutonomySection("auto", true, ["git"])
+
+			expect(section).toContain("each part is matched by prefix against the allowed list")
+			expect(section).toContain("only when every part matches")
+			expect(section).toContain("prefer setting the `cwd` parameter over chaining `cd`")
+		})
+
+		it("許可の一覧の中身を載せる", () => {
+			expect(getAutonomySection("auto", true, ["git log", "npm test"])).toContain(
+				"Allowed command prefixes: `git log`, `npm test`.",
+			)
+		})
+
+		it("一覧が空なら、すべて承認が要ると伝える", () => {
+			expect(getAutonomySection("auto", true, [])).toContain("The allowed list is empty")
+			expect(getAutonomySection("auto")).toContain("The allowed list is empty")
+		})
+
+		it("* を含むなら、拒否の一覧に無いものはすべて許可と伝える（一覧を並べない）", () => {
+			const section = getAutonomySection("auto", true, ["*", "git"])
+
+			expect(section).toContain("The allowed list contains `*`")
+			expect(section).not.toContain("Allowed command prefixes")
+		})
+
+		it.each(["manual", "autoEdit", "autopilot", "plan"] as const)(
+			"%s には載せない（コマンドは毎回承認・自動で実行・拒否のどれかで、一覧は効かない）",
+			(mode) => {
+				expect(getAutonomySection(mode, true, ["git"])).not.toContain("How commands are judged")
+			},
+		)
+	})
 })

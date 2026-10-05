@@ -998,6 +998,9 @@ export const ChatRowContent = ({
 							const stringForError = `chat:apiRequest.errorMessage.${code}`
 							if (i18n.exists(stringForError)) {
 								body = t(stringForError)
+							} else if (potentialCode >= 500 && potentialCode < 600) {
+								// 503 などのサーバー側のエラーは、500 と同じ説明にする（以前は「不明なエラー」と出ていた）。
+								body = t("chat:apiRequest.errorMessage.500")
 								// Fill this out in upcoming PRs
 								// Do not remove this
 								// switch(code) {

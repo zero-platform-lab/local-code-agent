@@ -13,7 +13,8 @@ vi.mock("react-i18next", () => ({
 				"chat:apiRequest.rateLimitWait": "Rate limiting",
 				"chat:apiRequest.failed": "API Request Failed",
 				"chat:apiRequest.errorTitle": "Provider Error",
-				"chat:apiRequest.errorMessage.unknown": "Unknown API error. Please report this on GitHub.",
+				"chat:apiRequest.errorMessage.unknown": "Unknown API error. See the details below.",
+				"chat:apiRequest.errorMessage.500": "Provider server error.",
 				"chat:apiRequest.errorMessage.docs": "Docs",
 			}
 			return map[key] ?? key
@@ -81,7 +82,7 @@ describe("ChatRow - rate limit wait", () => {
 		expect(container.firstChild).toBeNull()
 	})
 
-	it("shows a message for unknown API errors", () => {
+	it("shows the server error message for 5xx codes without their own message", () => {
 		const message: any = {
 			type: "say",
 			say: "api_req_retry_delayed",
@@ -91,7 +92,20 @@ describe("ChatRow - rate limit wait", () => {
 
 		renderChatRow(message)
 
-		expect(screen.getByText("Unknown API error. Please report this on GitHub.")).toBeInTheDocument()
+		expect(screen.getByText("Provider server error.")).toBeInTheDocument()
+	})
+
+	it("shows a message for unknown API errors", () => {
+		const message: any = {
+			type: "say",
+			say: "api_req_retry_delayed",
+			ts: Date.now(),
+			text: "418 Provider returned an unknown error",
+		}
+
+		renderChatRow(message)
+
+		expect(screen.getByText("Unknown API error. See the details below.")).toBeInTheDocument()
 		expect(screen.queryByRole("link", { name: /Docs/ })).not.toBeInTheDocument()
 	})
 })

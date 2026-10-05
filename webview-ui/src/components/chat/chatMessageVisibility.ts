@@ -63,6 +63,65 @@ function isFinishedApiRequest(message: ClineMessage): boolean {
 	}
 }
 
+/** API の要求とその失敗・再試行に関わる行。続けて失敗している間は、この行だけが並ぶ。 */
+const API_REQUEST_SAYS = new Set([
+	"api_req_started",
+	"api_req_finished",
+	"api_req_retried",
+	"api_req_deleted",
+	"api_req_retry_delayed",
+	"api_req_rate_limit_wait",
+])
+
+function isApiRequestRow(message: ClineMessage): boolean {
+	return (message.say !== undefined && API_REQUEST_SAYS.has(message.say)) || message.ask === "api_req_failed"
+}
+
+/**
+ * 失敗を知らせる行か。再試行の告知と、途中で失敗した要求（利用者が止めたものを除く）。
+ */
+function isFailureRow(message: ClineMessage): boolean {
+	if (message.say === "api_req_retry_delayed") {
+		return true
+	}
+	if (message.say !== "api_req_started" || !message.text) {
+		return false
+	}
+	try {
+		const info = JSON.parse(message.text) as { cancelReason?: unknown; streamingFailedMessage?: unknown }
+		return (!!info.cancelReason && info.cancelReason !== "user_cancelled") || !!info.streamingFailedMessage
+	} catch {
+		return false
+	}
+}
+
+/**
+ * 続けて失敗している間の、最後のもの以外の失敗の行（ts の集合）。
+ *
+ * 再試行の告知は、出したことのある行として記憶されると消えないため、失敗のたびに
+ * 1 行ずつ積み重なって画面を埋めていた。API の要求に関わる行だけが続く間を 1 続きとみなし、
+ * その中の失敗の行は最後の 1 件だけを残す。ほかの行が間に入れば、別の続きとして扱う。
+ */
+function collectSupersededFailures(messages: ClineMessage[]): Set<number> {
+	const superseded = new Set<number>()
+	let lastFailure: ClineMessage | undefined
+
+	for (const message of messages) {
+		if (!isApiRequestRow(message)) {
+			lastFailure = undefined
+			continue
+		}
+		if (isFailureRow(message)) {
+			if (lastFailure) {
+				superseded.add(lastFailure.ts)
+			}
+			lastFailure = message
+		}
+	}
+
+	return superseded
+}
+
 /**
  * `checkpoint_saved` を隠すべきか。
  *
@@ -110,9 +169,15 @@ function collectUserMessageCheckpointHashes(messages: ClineMessage[]): Set<strin
  */
 export function selectVisibleMessages(messages: ClineMessage[], ctx: MessageVisibilityContext): ClineMessage[] {
 	const userMessageCheckpointHashes = collectUserMessageCheckpointHashes(messages)
+	const supersededFailures = collectSupersededFailures(messages)
 
 	return messages.filter((message) => {
 		if (isSuppressedCheckpoint(message, userMessageCheckpointHashes)) {
+			return false
+		}
+
+		// 続けて失敗している間は、最後の失敗だけを出す（一度出した行も、次の失敗で消える）。
+		if (supersededFailures.has(message.ts)) {
 			return false
 		}
 

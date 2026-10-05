@@ -761,6 +761,18 @@ describe("ChatRow wiring", () => {
 			expect(screen.getByTestId("error-row")).toBeInTheDocument()
 		})
 
+		// 503 などに専用の説明が無いと、以前は「不明なエラー（GitHub に報告を）」と出ていた。
+		it.each([
+			["503", "chat:apiRequest.errorMessage.500"],
+			["599", "chat:apiRequest.errorMessage.500"],
+			["499", "chat:apiRequest.errorMessage.unknown"],
+			["600", "chat:apiRequest.errorMessage.unknown"],
+		])("説明の無い %s は、500 番台ならサーバー側のエラーとして説明する", (code, expected) => {
+			renderRow({ say: "api_req_retry_delayed", text: `${code}\nupstream says no` })
+
+			expect(screen.getByTestId("error-row")).toHaveTextContent(expected)
+		})
+
 		it("shows the rate limit wait while it is waiting", () => {
 			renderRow({ say: "api_req_rate_limit_wait", text: JSON.stringify({ seconds: 30 }), partial: true })
 

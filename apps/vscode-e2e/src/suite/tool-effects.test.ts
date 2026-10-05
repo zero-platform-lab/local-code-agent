@@ -4,6 +4,7 @@ import * as vscode from "vscode"
 
 import { AgentEventName, type ClineMessage } from "@openai-agent/types"
 
+import { describeRequests } from "./fakeOpenAiServer"
 import { setDefaultSuiteTimeout } from "./test-utils"
 import { waitFor } from "./utils"
 
@@ -185,16 +186,8 @@ suite("Tool side effects against the fake endpoint", function () {
 		)
 
 		const requests = fake.requests.slice(before)
-		// CI でまれに 3 回になる（原因は未特定。単独でも、CPU を混ませても再現しない）。
-		// 落ちたときに、どのタスクのリクエストかを読めるよう、最初と最後のメッセージを出す。
-		const describeRequests = () =>
-			requests
-				.map(({ messages }, index) => {
-					const excerpt = (message: unknown) => JSON.stringify(message)?.slice(0, 200)
-					return `#${index} messages=${messages.length} first=${excerpt(messages[0])} last=${excerpt(messages.at(-1))}`
-				})
-				.join("\n")
-		assert.strictEqual(requests.length, 2, `コマンド実行を挟んで 2 往復する\n${describeRequests()}`)
+		// CI でまれに 3 回になる。落ちたときに、どのタスクのリクエストかを読めるよう中身を出す。
+		assert.strictEqual(requests.length, 2, `コマンド実行を挟んで 2 往復する\n${describeRequests(requests)}`)
 
 		const [, second] = requests
 		assert.ok(second, "2 回目のリクエストが記録されている")

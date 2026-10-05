@@ -4,6 +4,7 @@ import * as vscode from "vscode"
 
 import { AgentEventName, type ClineMessage } from "@openai-agent/types"
 
+import { describeRequests } from "./fakeOpenAiServer"
 import { setDefaultSuiteTimeout } from "./test-utils"
 import { waitFor } from "./utils"
 
@@ -48,10 +49,13 @@ suite("Round trip against the fake endpoint", function () {
 
 		const [completion] = messagesOf(collected, "completion_result")
 		assert.ok(completion, "完了メッセージが届いている")
+		// CI でまれに、ほかのタスク向けの既定の応答（"done"）を受け取る。落ちたときに、応答を
+		// 仕込む前後のリクエストの中身を出し、どのタスクが応答を受け取ったかを読めるようにする。
+		const around = Math.max(0, before - 3)
 		assert.strictEqual(
 			completion.text,
 			"The round trip works.",
-			"エンドポイントが返した tool の引数がそのまま完了メッセージになる",
+			`エンドポイントが返した tool の引数がそのまま完了メッセージになる（#${before - around} からがこの試験のリクエスト）\n${describeRequests(fake.requests.slice(around))}`,
 		)
 
 		// 送った側も確認する。system prompt とツール定義が実際に載っていること。

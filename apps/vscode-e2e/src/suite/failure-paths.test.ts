@@ -4,6 +4,7 @@ import * as vscode from "vscode"
 
 import { AgentEventName, type ClineMessage } from "@openai-agent/types"
 
+import { describeRequests } from "./fakeOpenAiServer"
 import { setDefaultSuiteTimeout } from "./test-utils"
 import { waitFor } from "./utils"
 
@@ -230,7 +231,12 @@ suite("Failure paths against the fake endpoint", function () {
 		const notice = collected.find(
 			(message) => message.say === "error" && message.text?.includes("rm -rf ./e2e-should-not-exist"),
 		)
-		assert.ok(notice, `拒否の理由が画面に出ている: ${JSON.stringify(collected.filter((m) => m.say === "error"))}`)
+		// CI でまれに、ほかのタスクが仕込んだ応答を先に受け取る件と同じ形で落ちる。落ちたときに、
+		// 応答を仕込む前後のリクエストの中身を出す。
+		assert.ok(
+			notice,
+			`拒否の理由が画面に出ている: ${JSON.stringify(collected.filter((m) => m.say === "error"))}\n${describeRequests(fake.requests.slice(Math.max(0, before - 3)))}`,
+		)
 		assert.ok(notice.text?.includes("rm -rf"), "当たった一覧の項目を示している")
 
 		// モデル：利用者の拒否ではなく、設定による自動の拒否として理由が返っている。

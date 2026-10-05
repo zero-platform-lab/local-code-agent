@@ -5,6 +5,8 @@ import type { AgentTerminal } from "./types"
 import { BaseTerminal } from "./BaseTerminal"
 import { BaseTerminalProcess } from "./BaseTerminalProcess"
 import { killDescendants } from "./killDescendants"
+import { buildShellInvocation } from "./shellInvocation"
+import { getShell } from "../../utils/shell"
 
 export class ExecaTerminalProcess extends BaseTerminalProcess {
 	private terminalRef: WeakRef<AgentTerminal>
@@ -39,8 +41,7 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 		try {
 			this.isHot = true
 
-			this.subprocess = execa({
-				shell: BaseTerminal.getExecaShellPath() || true,
+			const options = {
 				cwd: this.terminal.getCurrentWorkingDirectory(),
 				all: true,
 				// Ignore stdin to ensure non-interactive mode and prevent hanging
@@ -51,7 +52,16 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 					LANG: "en_US.UTF-8",
 					LC_ALL: "en_US.UTF-8",
 				},
-			})`${command}`
+			} as const
+
+			// **プロンプトでモデルに伝えたシェルで実行する**（getShell）。以前は `shell: true`（Node の
+			// 既定。Windows なら cmd.exe、Linux なら /bin/sh）で実行し、PowerShell や bash の書き方で
+			// 書かれたコマンドが失敗していた。execaShellPath は、それを上書きする設定である。
+			const invocation = buildShellInvocation(BaseTerminal.getExecaShellPath() || getShell(), command)
+			this.subprocess =
+				invocation.kind === "file"
+					? execa(invocation.file, invocation.args, options)
+					: execa({ ...options, shell: invocation.shell })`${invocation.command}`
 
 			// シェルの PID を持つ。コマンド本体の PID は探さない。以前は `ps-tree` で探していたが、
 			// Windows では `wmic` を起動し、`wmic` の無い版ではコマンドを実行するたびに、

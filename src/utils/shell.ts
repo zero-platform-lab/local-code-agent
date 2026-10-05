@@ -331,8 +331,29 @@ function getSafeFallbackShell(): string {
 // 5) Publicly Exposed Shell Getter
 // -----------------------------------------------------
 
+/**
+ * VS Code が既定にしているシェル（`vscode.env.shell`）。許可の一覧に無ければ null。
+ *
+ * VS Code は `terminal.integrated.defaultProfile.*` が空でも、内部の決まりで既定のシェルを選ぶ
+ * （Windows なら PowerShell）。設定の値だけを読むと、空のときに `COMSPEC`（`cmd.exe`）まで
+ * 行き、VS Code のターミナルと違うシェルをモデルに伝えていた。`vscode.env.shell` は、設定が
+ * あれば設定のシェル、無ければ VS Code が選んだシェルを返す。
+ */
+function getShellFromVSCodeEnv(): string | null {
+	const shell = vscode.env.shell
+	return shell && isShellAllowed(shell) ? shell : null
+}
+
+/**
+ * コマンドを実行するシェル。プロンプトでモデルに伝えるシェルも、execa で実行するシェルも、
+ * この関数で決める（食い違うと、モデルが書いたコマンドを別のシェルが実行して失敗する）。
+ */
 export function getShell(): string {
-	let shell: string | null = null
+	// 0. VS Code が既定にしているシェル。VS Code のターミナルと同じになる。
+	let shell: string | null = getShellFromVSCodeEnv()
+	if (shell) {
+		return shell
+	}
 
 	// 1. Check VS Code config first.
 	if (process.platform === "win32") {

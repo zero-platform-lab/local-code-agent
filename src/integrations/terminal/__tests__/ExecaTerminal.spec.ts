@@ -20,6 +20,9 @@ const execaState = vi.hoisted(() => ({
 	kill: undefined as unknown,
 }))
 
+// プロンプトでモデルに伝えるシェル（getShell）。実行もこのシェルで行う。
+vi.mock("../../../utils/shell", () => ({ getShell: () => "/bin/bash" }))
+
 vi.mock("execa", () => {
 	const execa = vi.fn((options: Record<string, unknown>) => {
 		execaState.options.push(options)
@@ -103,7 +106,8 @@ describe("ExecaTerminal - runCommand", () => {
 
 		expect(vi.mocked(execa)).toHaveBeenCalledWith(
 			expect.objectContaining({
-				shell: true,
+				// execaShellPath が無ければ、プロンプトと同じシェル（getShell）で実行する。
+				shell: "/bin/bash",
 				cwd: "/repo/here",
 				all: true,
 				stdin: "ignore",

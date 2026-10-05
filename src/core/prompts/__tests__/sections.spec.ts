@@ -163,9 +163,20 @@ describe("getRulesSection shell-aware command chaining", () => {
 		vi.spyOn(shellUtils, "getShell").mockReturnValue("/bin/bash")
 		const result = getRulesSection(cwd)
 
-		expect(result).toContain("cd (path to project) && (command")
-		expect(result).not.toContain("cd (path to project) ; (command")
-		expect(result).not.toContain("cd (path to project) & (command")
+		expect(result).toContain("When you do chain commands, use `&&`.")
+		expect(result).not.toContain("use `;`")
+	})
+
+	// 以前は「別のディレクトリなら cd を前に付けろ」と指示し、#136 で足した「cwd を使え」と
+	// 食い違っていた。cd を前に付けると、Auto では許可の判定も通りにくい。
+	it("別のディレクトリでの実行は、cd ではなく cwd を使うよう指示する", () => {
+		vi.spyOn(shellUtils, "getShell").mockReturnValue("/bin/bash")
+		const result = getRulesSection(cwd)
+
+		expect(result).toContain(
+			"set the `cwd` parameter of execute_command to that directory instead of prefixing the command with `cd`",
+		)
+		expect(result).not.toContain("cd (path to project)")
 	})
 
 	it("uses ; for PowerShell in command chaining example", () => {
@@ -174,7 +185,7 @@ describe("getRulesSection shell-aware command chaining", () => {
 		)
 		const result = getRulesSection(cwd)
 
-		expect(result).toContain("cd (path to project) ; (command")
+		expect(result).toContain("When you do chain commands, use `;`.")
 		expect(result).toContain("Note: Using `;` for PowerShell command chaining")
 	})
 
@@ -182,7 +193,7 @@ describe("getRulesSection shell-aware command chaining", () => {
 		vi.spyOn(shellUtils, "getShell").mockReturnValue("C:\\Windows\\System32\\cmd.exe")
 		const result = getRulesSection(cwd)
 
-		expect(result).toContain("cd (path to project) && (command")
+		expect(result).toContain("When you do chain commands, use `&&`.")
 		expect(result).toContain("Note: Using `&&` for cmd.exe command chaining")
 	})
 

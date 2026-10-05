@@ -80,7 +80,11 @@ async function generatePrompt(
 		getSkillsSection(skillsManager, mode as string),
 	])
 
-	const autonomySection = getAutonomySection(settings?.autonomyMode, settings?.todoListEnabled ?? true)
+	const autonomySection = getAutonomySection(
+		settings?.autonomyMode,
+		settings?.todoListEnabled ?? true,
+		settings?.allowedCommands ?? [],
+	)
 
 	// Tools catalog is not included in the system prompt.
 	const toolsCatalog = ""

@@ -96,6 +96,13 @@ LLM から自律モードを変える経路を持たない。変えられると�
 `src/core/prompts/sections/autonomy.ts` が唯一の伝達の経路であり、文面は
 `AUTONOMY_PRESETS` の実際の値から作る。
 
+`auto` の節には、コマンドの判定の決まり（連結を区切って 1 つずつ前方一致で判定し、すべて
+当たったときだけ承認なしで実行する）と、許可の一覧の中身を載せる。知らないと、LLM は
+`cd dir && …` や一覧に無いコマンドとの連結を作り、毎回承認で止まる。別のディレクトリで
+実行するときは `cd` ではなく `cwd` を使うよう、コマンドのツールの説明にも書く。一覧は
+システムプロンプトを組み立てる 2 か所（`buildSystemPrompt`・`generateSystemPrompt`）の
+両方から渡す（`src/core/prompts/__tests__/systemPromptCallSites.invariants.spec.ts`）。
+
 ### コマンドの一致は、長いほうを採る
 
 許可と拒否の両方に一致した場合、一致した部分が長いほうを採る。判定は連結された

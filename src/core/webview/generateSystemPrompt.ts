@@ -25,6 +25,7 @@ interface GenerateSystemPromptHost {
 		language?: string
 		enableSubfolderRules?: boolean
 		autonomyMode?: AutonomyMode
+		allowedCommands?: string[]
 	}>
 	getMcpHub(): McpHub | undefined
 	getSkillsManager(): SkillsManager | undefined
@@ -41,6 +42,7 @@ export const generateSystemPrompt = async (provider: GenerateSystemPromptHost, m
 		language,
 		enableSubfolderRules,
 		autonomyMode,
+		allowedCommands,
 	} = await provider.getState()
 
 	const diffStrategy = new MultiSearchReplaceDiffStrategy()
@@ -82,6 +84,7 @@ export const generateSystemPrompt = async (provider: GenerateSystemPromptHost, m
 				.get<boolean>("newTaskRequireTodos", false),
 			isStealthModel: modelInfo?.isStealthModel,
 			autonomyMode,
+			allowedCommands,
 		},
 		undefined, // todoList
 		undefined, // modelId

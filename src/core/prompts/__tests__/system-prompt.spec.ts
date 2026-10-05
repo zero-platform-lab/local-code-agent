@@ -228,6 +228,31 @@ describe("SYSTEM_PROMPT", () => {
 		expect(prompt).toMatchFileSnapshot("./__snapshots__/system-prompt/consistent-system-prompt.snap")
 	})
 
+	it("Auto の節に、設定で渡した許可の一覧を載せる", async () => {
+		const prompt = await SYSTEM_PROMPT(
+			mockContext,
+			"/test/path",
+			false,
+			undefined,
+			undefined,
+			"code",
+			undefined,
+			undefined,
+			experiments,
+			undefined,
+			undefined,
+			{
+				todoListEnabled: true,
+				useAgentRules: true,
+				newTaskRequireTodos: false,
+				autonomyMode: "auto",
+				allowedCommands: ["git", "npm test"],
+			},
+		)
+
+		expect(prompt).toContain("Allowed command prefixes: `git`, `npm test`.")
+	})
+
 	it("should include MCP server info when mcpHub is provided", async () => {
 		mockMcpHub = createMockMcpHub(true)
 

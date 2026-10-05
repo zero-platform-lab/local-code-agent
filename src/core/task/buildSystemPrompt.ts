@@ -37,6 +37,7 @@ interface SystemPromptProvider {
 				apiConfiguration?: { todoListEnabled?: boolean }
 				enableSubfolderRules?: boolean
 				autonomyMode?: AutonomyMode
+				allowedCommands?: string[]
 		  }
 		| undefined
 	>
@@ -88,6 +89,7 @@ export async function buildSystemPrompt(deps: BuildSystemPromptDeps): Promise<st
 		apiConfiguration,
 		enableSubfolderRules,
 		autonomyMode,
+		allowedCommands,
 	} = state ?? {}
 
 	const provider = deps.providerRef.deref()
@@ -119,6 +121,7 @@ export async function buildSystemPrompt(deps: BuildSystemPromptDeps): Promise<st
 				.get<boolean>("newTaskRequireTodos", false),
 			isStealthModel: modelInfo?.isStealthModel,
 			autonomyMode,
+			allowedCommands,
 		},
 		undefined, // todoList
 		deps.api.getModel().id,

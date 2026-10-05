@@ -13,4 +13,9 @@ export interface SystemPromptSettings {
 	isStealthModel?: boolean
 	/** 現在の自律モード。モデルに承認ゲート / 遮断の状況を伝えるために使う */
 	autonomyMode?: AutonomyMode
+	/**
+	 * 承認なしで実行できるコマンドの前方一致の一覧（`allowedCommands`）。Auto では、モデルが
+	 * 一覧に当たる形でコマンドを組めるよう、プロンプトに載せる。
+	 */
+	allowedCommands?: string[]
 }

@@ -561,4 +561,65 @@ describe("Shell Detection Tests", () => {
 			expect(getShell()).toBe("/usr/bin/zsh")
 		})
 	})
+
+	// Store 版の PowerShell 7 は C:\Program Files\PowerShell\7 に入らない。許可の一覧に無かったので、
+	// VS Code が既定にしている Store 版を捨て、cmd.exe まで落ちていた（Windows の実機で確認）。
+	describe("Microsoft Store 版の PowerShell 7", () => {
+		beforeEach(() => {
+			Object.defineProperty(process, "platform", { value: "win32" })
+			mockVsCodeConfig("windows", null, {})
+			process.env.COMSPEC = "C:\\Windows\\System32\\cmd.exe"
+		})
+		afterEach(() => {
+			vscodeEnv.shell = ""
+		})
+
+		it.each([
+			"C:\\Users\\zero\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe",
+			"C:\\Users\\zero\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShell_8wekyb3d8bbwe\\pwsh.exe",
+			"C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.6.6.0_x64__8wekyb3d8bbwe\\pwsh.exe",
+			"D:\\USERS\\Some.User\\APPDATA\\Local\\Microsoft\\WindowsApps\\PWSH.EXE",
+			"C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.5.0.0_arm64__8wekyb3d8bbwe\\pwsh.exe",
+		])("%s を使う", (shell) => {
+			vscodeEnv.shell = shell
+
+			expect(getShell()).toBe(shell)
+		})
+
+		// 規則をぎりぎり満たさない形。形が近くても、別の場所や別の発行元なら許可しない。
+		it.each([
+			[
+				"発行元の ID が違う",
+				"C:\\Users\\zero\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShell_0000000000000\\pwsh.exe",
+			],
+			["WindowsApps の外", "C:\\Users\\zero\\Downloads\\pwsh.exe"],
+			[
+				"版の場所に別の名前",
+				"C:\\Program Files\\WindowsApps\\Evil.PowerShell_7.6.6.0_x64__8wekyb3d8bbwe\\pwsh.exe",
+			],
+			[
+				"CPU の名前が違う",
+				"C:\\Program Files\\WindowsApps\\Microsoft.PowerShell_7.6.6.0_mips__8wekyb3d8bbwe\\pwsh.exe",
+			],
+			["ユーザー名が ..", "C:\\Users\\..\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe"],
+			["別の実行ファイル", "C:\\Users\\zero\\AppData\\Local\\Microsoft\\WindowsApps\\evil.exe"],
+		])("%s なら使わず、記録を残して従来の決め方に進む", (_label, shell) => {
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+			vscodeEnv.shell = shell
+
+			expect(getShell()).toBe("C:\\Windows\\System32\\cmd.exe")
+			expect(warn).toHaveBeenCalledWith(expect.stringContaining(shell))
+			warn.mockRestore()
+		})
+
+		it("Linux では、Windows の形の場所を許可しない", () => {
+			Object.defineProperty(process, "platform", { value: "linux" })
+			mockVsCodeConfig("linux", null, {})
+			const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+			vscodeEnv.shell = "C:\\Users\\zero\\AppData\\Local\\Microsoft\\WindowsApps\\pwsh.exe"
+
+			expect(getShell()).not.toBe(vscodeEnv.shell)
+			warn.mockRestore()
+		})
+	})
 })

@@ -289,6 +289,21 @@ function getShellFromEnv(): string | null {
 // -----------------------------------------------------
 
 /**
+ * Microsoft Store 版の PowerShell 7 の場所。ユーザー名と版の番号が変わるので、完全一致ではなく
+ * 形で判定する（Windows では大文字と小文字を区別しない）。
+ *
+ * Store 版は `C:\Program Files\PowerShell\7` に入らない。許可の一覧に無かったので、VS Code が
+ * 既定にしている Store 版の PowerShell を捨て、`cmd.exe` まで落ちていた。
+ */
+const STORE_POWERSHELL_PATTERNS = [
+	// 実行の別名（App Execution Alias）
+	/^[a-z]:\\users\\(?!\.\.?\\)[^\\]+\\appdata\\local\\microsoft\\windowsapps\\pwsh\.exe$/i,
+	/^[a-z]:\\users\\(?!\.\.?\\)[^\\]+\\appdata\\local\\microsoft\\windowsapps\\microsoft\.powershell_8wekyb3d8bbwe\\pwsh\.exe$/i,
+	// 実体
+	/^[a-z]:\\program files\\windowsapps\\microsoft\.powershell_[0-9.]+_(x64|x86|arm64)__8wekyb3d8bbwe\\pwsh\.exe$/i,
+]
+
+/**
  * Validates if a shell path is in the allowlist to prevent arbitrary command execution
  */
 function isShellAllowed(shellPath: string): boolean {
@@ -309,6 +324,7 @@ function isShellAllowed(shellPath: string): boolean {
 				return true
 			}
 		}
+		return STORE_POWERSHELL_PATTERNS.some((pattern) => pattern.test(normalizedPath))
 	}
 
 	return false
@@ -341,7 +357,15 @@ function getSafeFallbackShell(): string {
  */
 function getShellFromVSCodeEnv(): string | null {
 	const shell = vscode.env.shell
-	return shell && isShellAllowed(shell) ? shell : null
+	if (!shell) {
+		return null
+	}
+	if (!isShellAllowed(shell)) {
+		// 黙って捨てると、別のシェル（Windows なら cmd.exe）に落ちた理由が分からない。
+		console.warn(`[getShell] VS Code の既定のシェルが許可の一覧に無いため使わない: ${shell}`)
+		return null
+	}
+	return shell
 }
 
 /**

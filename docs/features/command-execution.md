@@ -44,6 +44,9 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
   プロファイル（`terminal.integrated.defaultProfile.*`）が空でも、VS Code は内部の決まりで
   シェルを選ぶ（Windows なら PowerShell）。設定の値だけを読むと、空のときに `COMSPEC`
   （`cmd.exe`）へ行き、VS Code のターミナルとずれていた。
+  シェルは許可の一覧（`SHELL_ALLOWLIST`）に当たるものだけを使う。Microsoft Store 版の
+  PowerShell 7 は場所にユーザー名と版の番号が入るので、形で判定する。一覧に当たらない
+  シェルは、記録（`[getShell]`）を残して捨て、従来の決め方に進む。
 - **シェル統合を使わない経路（execa）も、このシェルで実行する。** 以前は `shell: true`
   （Node の既定。Windows なら `cmd.exe`、Linux なら `/bin/sh`）で実行していた。LLM は
   PowerShell や bash の書き方で書くので、区切り文字（`;`）や `Remove-Item`、`[[ … ]]` が

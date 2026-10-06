@@ -43,6 +43,8 @@ pnpm install
 1. VS Code の設定で、`terminal.integrated.defaultProfile.windows` を**空**にする（既定のまま）
 2. 拡張のモードの設定画面で「システムプロンプトのプレビュー」を開く
 3. 「Default Shell:」が PowerShell（`…\WindowsPowerShell\v1.0\powershell.exe` など）になっていること。直す前は `cmd.exe` だった
+    - Microsoft Store 版の PowerShell 7 なら、`…\AppData\Local\Microsoft\WindowsApps\…\pwsh.exe` などの場所が出る。#141 の時点では Store 版の場所を許可しておらず `cmd.exe` になった。#142 で許可した
+    - `cmd.exe` になったら、拡張ホストのログに `[getShell] VS Code の既定のシェルが許可の一覧に無いため使わない:` の行があるかを見て、その場所を報告する
 
 ### 2. PowerShell の書き方のコマンドが通る
 

@@ -3,7 +3,7 @@
 import { execa } from "execa"
 import { existsSync } from "fs"
 
-import { buildShellInvocation, CMD_UTF8_PREFIX, isCmd, isPowerShell, POWERSHELL_UTF8_PREFIX } from "../shellInvocation"
+import { buildShellInvocation, CMD_COMMAND_ENV, isCmd, isPowerShell, POWERSHELL_UTF8_PREFIX } from "../shellInvocation"
 
 describe("buildShellInvocation", () => {
 	it.each([
@@ -24,11 +24,19 @@ describe("buildShellInvocation", () => {
 		})
 	})
 
-	it("cmd.exe はシェルの指定で渡し、コードページを UTF-8 にする", () => {
-		expect(buildShellInvocation("C:\\Windows\\System32\\cmd.exe", "dir")).toEqual({
-			kind: "shell",
-			shell: "C:\\Windows\\System32\\cmd.exe",
-			command: `${CMD_UTF8_PREFIX}dir`,
+	// 出力がパイプのとき、cmd.exe の内部コマンド（echo・dir）は起動時のコードページで書き、途中の
+	// chcp に従わない（Windows の実機で確認）。chcp の後に起動した内側の cmd.exe で実行する。
+	it("cmd.exe は、65001 にした外側の cmd.exe から内側の cmd.exe を起動し、コマンドは環境変数で渡す", () => {
+		const shell = "C:\\Windows\\System32\\cmd.exe"
+		const command = 'echo "a & b" && echo !x! && dir'
+
+		expect(buildShellInvocation(shell, command)).toEqual({
+			kind: "file",
+			file: shell,
+			args: ["/d", "/v:on", "/s", "/c", `"chcp 65001>nul & "${shell}" /d /v:off /s /c "!${CMD_COMMAND_ENV}!""`],
+			// コマンドは文字列に埋め込まない。埋め込むと、引用符の中の & を外側の cmd.exe が区切りと読む。
+			env: { [CMD_COMMAND_ENV]: command },
+			verbatim: true,
 		})
 	})
 

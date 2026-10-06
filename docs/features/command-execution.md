@@ -54,7 +54,11 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
 - **出力は UTF-8 にそろえる**（`src/integrations/terminal/shellInvocation.ts`）。日本語の
   Windows では、出力が Shift_JIS（コードページ 932）になり、拡張が UTF-8 として読むと
   文字化けしていた。PowerShell は `-Command` の前で出力の文字コードを UTF-8 に切り替え、
-  `-NoProfile` で起動する。`cmd.exe` は `chcp 65001` を前に付ける。
+  `-NoProfile` で起動する。`cmd.exe` は、`chcp 65001` を実行した外側の `cmd.exe` から
+  内側の `cmd.exe` を起動して実行する。出力がパイプのとき、`cmd.exe` の内部コマンド（`echo`・
+  `dir`）は起動したときのコードページで書き、途中の `chcp` に従わないためである（Windows の
+  実機で確認）。コマンドは環境変数（`AGENT_COMMAND`）で渡し、外側では遅延展開で取り出す。
+  文字列に埋め込むと、引用符の中の `&` を外側の `cmd.exe` が区切りとして読む。
 - 別のディレクトリで実行するときは、`cd` を前に付けず、`cwd` を指定するよう LLM に伝える。
 
 ### 上限の時間には例外の一覧を持つ

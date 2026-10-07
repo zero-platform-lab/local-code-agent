@@ -21,6 +21,7 @@ import { Package } from "../../../shared/package"
 import { experimentDefault } from "../../../shared/experiments"
 
 import { settingsMessageHandlers } from "../settingsMessageHandlers"
+import { trackBackgroundCommand, untrackBackgroundCommand } from "../../../integrations/terminal/backgroundCommands"
 import type { WebviewMessageHost } from "../webviewMessageHost"
 
 // ---------------------------------------------------------------------------
@@ -48,7 +49,9 @@ const {
 	terminalMock,
 	importSettingsWithFeedbackMock,
 	exportSettingsMock,
+	progressReportMock,
 } = vi.hoisted(() => ({
+	progressReportMock: vi.fn(),
 	getConfigurationMock: vi.fn(),
 	configUpdateMock: vi.fn(async (..._args: unknown[]) => undefined),
 	configGetMock: vi.fn((..._args: unknown[]): unknown => undefined),
@@ -89,7 +92,7 @@ vi.mock("vscode", () => ({
 		showInputBox: showInputBoxMock,
 		// 進み具合の窓は、中の処理をそのまま実行するだけの偽物にする。
 		withProgress: (_options: unknown, run: (progress: { report: (v: unknown) => void }) => unknown) =>
-			run({ report: () => {} }),
+			run({ report: progressReportMock }),
 	},
 	ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
 	ProgressLocation: { Notification: 15 },
@@ -898,6 +901,53 @@ describe("settingsMessageHandlers", () => {
 			expect(currentTask.handleTerminalOperation).toHaveBeenCalledExactlyOnceWith(operation)
 		})
 
+		it("abort に実行の ID があり、そのコマンドがバックグラウンドで動いていれば、そのコマンドだけを止める", async () => {
+			const background = { abort: vi.fn() }
+			trackBackgroundCommand("exec-bg", background)
+			const currentTask = { handleTerminalOperation: vi.fn() }
+			const h = setup({ currentTask })
+
+			await call("terminalOperation", h.provider, { terminalOperation: "abort", executionId: "exec-bg" })
+
+			expect(background.abort).toHaveBeenCalledOnce()
+			expect(currentTask.handleTerminalOperation).not.toHaveBeenCalled()
+		})
+
+		it("実行の ID のコマンドがバックグラウンドに無ければ、現在タスクの実行中のコマンドを止める", async () => {
+			const currentTask = { handleTerminalOperation: vi.fn() }
+			const h = setup({ currentTask })
+
+			await call("terminalOperation", h.provider, { terminalOperation: "abort", executionId: "exec-none" })
+
+			expect(currentTask.handleTerminalOperation).toHaveBeenCalledExactlyOnceWith("abort")
+		})
+
+		it("continue は、実行の ID があってもバックグラウンドのコマンドを止めない", async () => {
+			const background = { abort: vi.fn() }
+			trackBackgroundCommand("exec-c", background)
+			const currentTask = { handleTerminalOperation: vi.fn() }
+			const h = setup({ currentTask })
+
+			await call("terminalOperation", h.provider, { terminalOperation: "continue", executionId: "exec-c" })
+
+			expect(background.abort).not.toHaveBeenCalled()
+			expect(currentTask.handleTerminalOperation).toHaveBeenCalledExactlyOnceWith("continue")
+			untrackBackgroundCommand("exec-c")
+		})
+
+		it("実行の ID が空なら、バックグラウンドのコマンドを探さない", async () => {
+			const background = { abort: vi.fn() }
+			trackBackgroundCommand("", background)
+			const currentTask = { handleTerminalOperation: vi.fn() }
+			const h = setup({ currentTask })
+
+			await call("terminalOperation", h.provider, { terminalOperation: "abort", executionId: "" })
+
+			expect(background.abort).not.toHaveBeenCalled()
+			expect(currentTask.handleTerminalOperation).toHaveBeenCalledExactlyOnceWith("abort")
+			untrackBackgroundCommand("")
+		})
+
 		it("terminalOperation が無ければ現在タスクを取りにいかない", async () => {
 			const currentTask = { handleTerminalOperation: vi.fn() }
 			const h = setup({ currentTask })
@@ -1259,6 +1309,39 @@ describe("固有名詞の検出のモデルの取得（FR-PII-23c）", () => {
 		expect(fetchModelMock.mock.calls[0][0]).toContain("pii-ner")
 	})
 
+	it("画面が送ってきた置き場所を、保存済みより優先する", async () => {
+		fetchModelMock.mockResolvedValue(ok)
+		const h = setup({
+			storedValues: { piiMasking: { properNouns: { modelPath: "/w/saved", modelUrl: "https://例/v1" } } },
+		})
+
+		await call("fetchPiiNerModel", h.provider, { text: "/w/typed" } as never)
+
+		expect(fetchModelMock.mock.calls[0][0]).toBe("/w/typed")
+	})
+
+	it("取得の進み具合を、進み具合の窓へ出す", async () => {
+		progressReportMock.mockReset()
+		fetchModelMock.mockImplementation(async (_directory: string, options: { report: (one: string) => void }) => {
+			options.report("model.onnx")
+			return ok
+		})
+		const h = setup({ storedValues: { piiMasking: { properNouns: { modelUrl: "https://例/v1" } } } })
+
+		await call("fetchPiiNerModel", h.provider, {})
+
+		expect(progressReportMock).toHaveBeenCalledExactlyOnceWith({ message: "model.onnx" })
+	})
+
+	it("Error ではない値が投げられても、その値を出す", async () => {
+		fetchModelMock.mockRejectedValue("切断")
+		const h = setup({ storedValues: { piiMasking: { properNouns: { modelUrl: "https://例/v1" } } } })
+
+		await call("fetchPiiNerModel", h.provider, {})
+
+		expect(showErrorMessageMock.mock.calls[0][0]).toContain("切断")
+	})
+
 	it("取れなければ、その旨を出す", async () => {
 		fetchModelMock.mockRejectedValue(new Error("404"))
 		const h = setup({ storedValues: { piiMasking: { properNouns: { modelUrl: "https://例/v1" } } } })
@@ -1352,6 +1435,15 @@ describe("モデルの置き場所を返す（FR-PII-23a）", () => {
 		const message = h.postMessageToWebview.mock.calls[0]?.[0]
 		expect(message?.type).toBe("piiNerModelStatus")
 		expect((message?.piiNerModel as { directory: string }).directory).toBe("/w/typed")
+	})
+
+	it("画面が場所を送ってこなければ、保存済みの場所を見る", async () => {
+		const h = setup({ storedValues: { piiMasking: { properNouns: { modelPath: "/w/saved" } } } })
+
+		await call("requestPiiNerModelStatus", h.provider, {})
+
+		const sent = h.postMessageToWebview.mock.calls[0]?.[0]
+		expect((sent?.piiNerModel as { directory: string }).directory).toBe("/w/saved")
 	})
 
 	it("空なら既定の場所を見る", async () => {

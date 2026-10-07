@@ -18,6 +18,7 @@ import { ExitCodeDetails, AgentTerminalCallbacks, AgentTerminalProcess } from ".
 import { TerminalRegistry } from "../../integrations/terminal/TerminalRegistry"
 import { Terminal } from "../../integrations/terminal/Terminal"
 import { OutputInterceptor } from "../../integrations/terminal/OutputInterceptor"
+import { trackBackgroundCommand, untrackBackgroundCommand } from "../../integrations/terminal/backgroundCommands"
 import { Package } from "../../shared/package"
 import { t } from "../../i18n"
 import { getTaskDirectoryPath } from "../../utils/storage"
@@ -30,6 +31,7 @@ interface ExecuteCommandParams {
 	command: string
 	cwd?: string
 	timeout?: number | null
+	background?: boolean | null
 }
 
 /** Provider surface read by execute_command via `providerRef.deref()`. */
@@ -77,7 +79,7 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 	readonly name = "execute_command" as const
 
 	async execute(params: ExecuteCommandParams, task: ExecuteCommandHost, callbacks: ToolCallbacks): Promise<void> {
-		const { command, cwd: customCwd, timeout: timeoutSeconds } = params
+		const { command, cwd: customCwd, timeout: timeoutSeconds, background } = params
 		const { handleError, pushToolResult, askApproval } = callbacks
 
 		try {
@@ -140,6 +142,7 @@ export class ExecuteCommandTool extends BaseTool<"execute_command"> {
 				terminalShellIntegrationDisabled,
 				commandExecutionTimeout,
 				agentTimeout,
+				background: background === true,
 			}
 
 			try {
@@ -194,6 +197,8 @@ export type ExecuteCommandOptions = {
 	terminalShellIntegrationDisabled?: boolean
 	commandExecutionTimeout?: number
 	agentTimeout?: number
+	/** 起動したらすぐに結果を返し、コマンドはバックグラウンドで動かし続ける。 */
+	background?: boolean
 }
 
 export async function executeCommandInTerminal(
@@ -205,6 +210,7 @@ export async function executeCommandInTerminal(
 		terminalShellIntegrationDisabled = true,
 		commandExecutionTimeout = 0,
 		agentTimeout = 0,
+		background = false,
 	}: ExecuteCommandOptions,
 ): Promise<[boolean, ToolResponse]> {
 	// Convert milliseconds back to seconds for display purposes.
@@ -358,6 +364,7 @@ export async function executeCommandInTerminal(
 		},
 		onCompleted: async (output: string | undefined) => {
 			try {
+				untrackBackgroundCommand(executionId)
 				clearTimeout(pendingCommandOutputEmitTimer)
 				pendingCommandOutputEmitTimer = undefined
 
@@ -422,17 +429,26 @@ export async function executeCommandInTerminal(
 	let userTimeoutId: NodeJS.Timeout | undefined
 	let isUserTimedOut = false
 
+	// コマンドを動かしたまま、ツールの結果を返す。
+	const moveToBackground = () => {
+		runInBackground = true
+		process.continue()
+		task.supersedePendingAsk()
+	}
+
 	try {
 		const racers: Promise<void>[] = [process]
 
-		// Agent timeout: transition to background (command keeps running)
-		if (agentTimeout > 0) {
+		if (background) {
+			// 終わりを待たない。
+			moveToBackground()
+			racers.push(Promise.resolve())
+		} else if (agentTimeout > 0) {
+			// Agent timeout: transition to background (command keeps running)
 			racers.push(
 				new Promise<void>((resolve) => {
 					agentTimeoutId = setTimeout(() => {
-						runInBackground = true
-						process.continue()
-						task.supersedePendingAsk()
+						moveToBackground()
 						resolve()
 					}, agentTimeout)
 				}),
@@ -453,6 +469,12 @@ export async function executeCommandInTerminal(
 		}
 
 		await Promise.race(racers)
+
+		// 結果を返した後も動き続けるコマンドは、画面の停止ボタンから実行の ID で止められるようにする。
+		// 終わったら onCompleted が外す。
+		if (!completed && !exitDetails) {
+			trackBackgroundCommand(executionId, process)
+		}
 	} catch (error) {
 		if (isUserTimedOut) {
 			const status: CommandExecutionStatus = { executionId, status: "timeout" }
@@ -502,7 +524,7 @@ export async function executeCommandInTerminal(
 			formatResponse.toolResult(
 				[
 					`Command is still running in terminal from '${terminal.getCurrentWorkingDirectory().toPosix()}'.`,
-					result.length > 0 ? `Here's the output so far:\n${result}\n` : "\n",
+					latestCompressedOutput.length > 0 ? `Here's the output so far:\n${latestCompressedOutput}\n` : "\n",
 					`<user_message>\n${text}\n</user_message>`,
 				].join("\n"),
 				images,
@@ -548,10 +570,11 @@ export async function executeCommandInTerminal(
 	} else {
 		return [
 			false,
+			// 途中までの出力は latestCompressedOutput にある。result は onCompleted でしか入らない。
 			[
-				`Command is still running in terminal ${workingDir ? ` from '${workingDir.toPosix()}'` : ""}.`,
-				result.length > 0 ? `Here's the output so far:\n${result}\n` : "\n",
-				"You will be updated on the terminal status and new output in the future.",
+				`Command is running in the background in terminal ${terminal.id} from '${workingDir.toPosix()}'. Continue with the task without waiting for it to exit.`,
+				latestCompressedOutput.length > 0 ? `Here's the output so far:\n${latestCompressedOutput}\n` : "",
+				`New output appears in environment_details under "Actively Running Terminals". When the command exits, its remaining output appears under "Inactive Terminals with Completed Process Output".`,
 			].join("\n"),
 		]
 	}

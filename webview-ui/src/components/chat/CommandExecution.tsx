@@ -178,6 +178,7 @@ export const CommandExecution = ({ executionId, text, icon, title }: CommandExec
 											vscode.postMessage({
 												type: "terminalOperation",
 												terminalOperation: "abort",
+												executionId,
 											})
 										}>
 										<OctagonX className="size-4" />

@@ -57,6 +57,27 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
   `-NoProfile` で起動する。`cmd.exe` は `chcp 65001` を前に付ける。
 - 別のディレクトリで実行するときは、`cd` を前に付けず、`cwd` を指定するよう LLM に伝える。
 
+### 終わらないコマンドはバックグラウンドで動かす
+
+開発用のサーバーやファイルの監視のように、自分では終わらないコマンドがある。ツールは
+既定ではコマンドが終わるまで待つので、そのまま実行するとタスクが先へ進まない。待つのを
+やめる手段は、利用者が画面の「実行中も続行」を押すことだけであり、自動承認はこれを
+押さない。
+
+`execute_command` は `background` 引数を持つ。`true` のとき、ツールはコマンドを起動した
+直後に結果を返し、コマンドは動かし続ける。LLM はそのまま次の作業へ進む。以後の出力は、
+毎回の `environment_details` の「Actively Running Terminals」の欄で LLM へ届く。終わった
+コマンドの残りの出力は「Inactive Terminals with Completed Process Output」の欄に出る。
+
+`timeout` 引数は、ふつうは終わるが止まるかもしれないコマンドのためにある。指定した秒数を
+過ぎると、`background` と同じくコマンドを動かしたまま結果を返す。どちらの場合も、
+それまでの出力を結果に含める。
+
+結果を返した後も動いているコマンドは、実行の ID（画面のコマンドの行が持つ ID）で
+`src/integrations/terminal/backgroundCommands.ts` に記録する。画面のコマンドの行の停止
+ボタンは、この ID を送ってそのコマンドを止める。タスクの停止と終了では、バックグラウンドの
+コマンドを止めない。動いているサーバーを、次のタスクでも使えるようにするためである。
+
 ### 上限の時間には例外の一覧を持つ
 
 ビルドや長いテストは上限を超える。コマンドの前方一致で上限を適用しない一覧を持ち、
@@ -79,6 +100,9 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
   そのまま指示として働くことがある。承認の判定は [approval.md](approval.md) が持つ。
 - 上限を適用しない一覧は前方一致である。短い接頭辞を書くと、意図しないコマンドまで
   上限の外へ出る。
+- **バックグラウンドのコマンドには、利用者が設定した上限の時間を適用しない。** 上限は
+  ツールが結果を返すまでの間だけ数える。止める手段は、画面のコマンドの行の停止ボタンと、
+  VS Code を閉じることである。
 
 ## 確かめ方
 
@@ -87,6 +111,8 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
 | 実行と出力の取得                    | `src/integrations/terminal/__tests__/TerminalProcess.spec.ts`      |
 | シェル統合を使わない経路            | `src/integrations/terminal/__tests__/ExecaTerminalProcess.spec.ts` |
 | シェルの種類ごとの起動の形          | `src/integrations/terminal/__tests__/shellInvocation.spec.ts`      |
+| バックグラウンドで動かすこと        | `src/core/tools/__tests__/ExecuteCommandTool.invariants.spec.ts`   |
+| 画面の停止ボタンで止めること        | `src/core/webview/__tests__/settingsMessageHandlers.spec.ts`       |
 | VS Code の既定のシェルを使うこと    | `src/utils/__tests__/shell.spec.ts`                                |
 | 出力が会話へ戻ること                | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                   |
 | 非ゼロの終了コードが LLM へ戻ること | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                  |
@@ -94,6 +120,7 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
 ## できていないこと
 
 - 対話を求めるコマンド（入力を待つもの）へ応答する手段が無い（`FR-CMD-01`）。
+- LLM がバックグラウンドのコマンドを止める手段が無い。止められるのは利用者だけである。
 - Windows での動作を確かめる手段が無い（`requirements.md` の 5.2）。PowerShell と `cmd.exe` の
   起動の形と、出力の UTF-8 化は、Windows の実機で確かめる必要がある。
 - `execaShellPath` は画面に出ておらず、拡張を起動し直すと反映されない（`FR-CMD-06`）。

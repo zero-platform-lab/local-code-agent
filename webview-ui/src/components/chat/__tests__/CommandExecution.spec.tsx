@@ -644,7 +644,12 @@ Output:
 		expect(screen.getByText("(PID: 4242)")).toBeInTheDocument()
 
 		fireEvent.click(document.querySelector(".lucide-octagon-x")!.closest("button")!)
-		expect(vscode.postMessage).toHaveBeenCalledWith({ type: "terminalOperation", terminalOperation: "abort" })
+		// 実行の ID を送る。バックグラウンドに回ったコマンドは、拡張がこの ID で引いて止める。
+		expect(vscode.postMessage).toHaveBeenCalledWith({
+			type: "terminalOperation",
+			terminalOperation: "abort",
+			executionId: "test-1",
+		})
 	})
 
 	it("shows a running command that has no process id yet", () => {

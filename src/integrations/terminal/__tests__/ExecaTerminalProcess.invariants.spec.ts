@@ -226,9 +226,42 @@ describe("ExecaTerminalProcess - 実行エラーの報告", () => {
 
 		await proc.run("bad-cmd")
 
-		expect(complete).toHaveBeenCalledWith({ exitCode: 42, signalName: "SIGINT" })
+		// シグナルで終わったときは終了コードを載せない。0 や 42 にすると成功・失敗に見える。
+		expect(complete).toHaveBeenCalledWith({ exitCode: undefined, signalName: "SIGINT" })
 		// エラーでも completed / continue は必ず出す（呼び出し側を止めない）
 		expect(completed).toHaveBeenCalled()
+		consoleError.mockRestore()
+	})
+
+	it("シグナルの無い ExecaError は、終了コードをそのまま載せる", async () => {
+		const error = new ExecaError("boom")
+		error.exitCode = 42
+		execaState.build = () => makeSubprocess({ throwError: error })
+		const proc = new ExecaTerminalProcess(makeTerminal())
+		const complete = vi.fn()
+		proc.on("shell_execution_complete", complete)
+		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+
+		await proc.run("bad-cmd")
+
+		expect(complete).toHaveBeenCalledWith({ exitCode: 42, signalName: undefined })
+		consoleError.mockRestore()
+	})
+
+	it("止めた後に ExecaError で終わっても、止めたものとして知らせる", async () => {
+		const error = new ExecaError("killed")
+		error.signal = "SIGKILL"
+		execaState.build = () => makeSubprocess({ throwError: error })
+		const proc = new ExecaTerminalProcess(makeTerminal())
+		;(proc as unknown as { aborted: boolean }).aborted = true
+		const complete = vi.fn()
+		proc.on("shell_execution_complete", complete)
+		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
+
+		await proc.run("sleep 100")
+
+		expect(complete).toHaveBeenCalledWith({ exitCode: undefined, signalName: "SIGKILL" })
+		expect(consoleError).not.toHaveBeenCalled()
 		consoleError.mockRestore()
 	})
 
@@ -290,7 +323,7 @@ describe("ExecaTerminalProcess - aborted 経路", () => {
 
 		// 打ち切ったので出力は溜まらない
 		expect((proc as unknown as { fullOutput: string }).fullOutput).toBe("")
-		expect(complete).toHaveBeenCalledWith({ exitCode: 0 })
+		expect(complete).toHaveBeenCalledWith({ exitCode: undefined, signalName: "SIGKILL" })
 		consoleLog.mockRestore()
 	})
 
@@ -327,7 +360,7 @@ describe("ExecaTerminalProcess - aborted 経路", () => {
 		await runPromise
 
 		expect(kill).toHaveBeenCalled()
-		expect(complete).toHaveBeenCalledWith({ exitCode: 0 })
+		expect(complete).toHaveBeenCalledWith({ exitCode: undefined, signalName: "SIGKILL" })
 		consoleLog.mockRestore()
 	})
 
@@ -341,7 +374,7 @@ describe("ExecaTerminalProcess - aborted 経路", () => {
 
 		await proc.run("sleep 100")
 
-		expect(complete).toHaveBeenCalledWith({ exitCode: 0 })
+		expect(complete).toHaveBeenCalledWith({ exitCode: undefined, signalName: "SIGKILL" })
 		consoleLog.mockRestore()
 	})
 
@@ -356,7 +389,7 @@ describe("ExecaTerminalProcess - aborted 経路", () => {
 
 		await proc.run("sleep 100")
 
-		expect(complete).toHaveBeenCalledWith({ exitCode: 0 })
+		expect(complete).toHaveBeenCalledWith({ exitCode: undefined, signalName: "SIGKILL" })
 		expect(consoleLog).toHaveBeenCalledWith(expect.stringContaining("boom-string"))
 		consoleLog.mockRestore()
 	})

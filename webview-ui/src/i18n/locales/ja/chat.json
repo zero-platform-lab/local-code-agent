@@ -233,6 +233,7 @@
 		"running": "実行中",
 		"pid": "PID: {{pid}}",
 		"exitStatus": "ステータス {{exitCode}} で終了しました",
+		"stopped": "止めました（終了コードはありません）",
 		"manageCommands": "コマンドの許可と拒否",
 		"addToAllowed": "許可リストに追加",
 		"removeFromAllowed": "許可リストから削除",

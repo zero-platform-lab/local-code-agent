@@ -7,6 +7,17 @@ import { CommandExecution } from "../CommandExecution"
 import { resetCommandExecutionStates } from "../commandExecutionStatusStore"
 import { ExtensionStateContext } from "../../../context/ExtensionStateContext"
 
+// 翻訳はキーと差し込む値をそのまま返す。正しいキーと値の名前で引いているかを確かめるため。
+vi.mock("i18next", () => ({
+	t: (key: string, options?: Record<string, unknown>) => (options ? `${key} ${JSON.stringify(options)}` : key),
+}))
+
+// ツールチップは中身をそのまま描く（説明の文言は丸の aria-label で確かめる）。
+vi.mock("@src/components/ui", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@src/components/ui")>()),
+	StandardTooltip: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+
 // 拡張からのメッセージは、本物と同じく window の message で届ける。
 const deliver = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { data }))
 
@@ -704,6 +715,34 @@ Output:
 		)
 		act(() => sendStatus({ executionId: "test-1", status: "exited", exitCode: 1 }))
 		expect(second.container.querySelector(".bg-red-600")).toBeInTheDocument()
+	})
+
+	it("止めたコマンド（終了コードが無い）は、緑でも赤でもない丸にする", () => {
+		const { container } = render(
+			<ExtensionStateWrapper>
+				<CommandExecution executionId="stopped-1" text="npm run dev" />
+			</ExtensionStateWrapper>,
+		)
+
+		act(() => sendStatus({ executionId: "stopped-1", status: "exited" }))
+
+		expect(container.querySelector(".bg-vscode-descriptionForeground")).toBeInTheDocument()
+		expect(container.querySelector(".bg-green-600")).not.toBeInTheDocument()
+		expect(container.querySelector(".bg-red-600")).not.toBeInTheDocument()
+		expect(screen.getByLabelText("chat:commandExecution.stopped")).toBeInTheDocument()
+	})
+
+	it("丸の説明は、chat の名前空間の exitStatus に終了コードを差し込んで出す", () => {
+		render(
+			<ExtensionStateWrapper>
+				<CommandExecution executionId="exit-label" text="npm test" />
+			</ExtensionStateWrapper>,
+		)
+
+		act(() => sendStatus({ executionId: "exit-label", status: "exited", exitCode: 2 }))
+
+		// 以前は "chat.commandExecution.exitStatus" と { exitStatus } で引き、翻訳されないキーが出ていた
+		expect(screen.getByLabelText('chat:commandExecution.exitStatus {"exitCode":2}')).toBeInTheDocument()
 	})
 
 	it("ignores status updates that belong to another command", () => {

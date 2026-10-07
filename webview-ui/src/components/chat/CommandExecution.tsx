@@ -51,6 +51,14 @@ export const CommandExecution = ({ executionId, text, icon, title }: CommandExec
 	// streaming output (this is the case for running commands).
 	const output = streamingOutput || parsedOutput
 
+	// 終了コードが無いのは、止めたかシグナルで終わったとき。成功とも失敗とも見せない。
+	const exitLabel =
+		status?.status === "exited"
+			? status.exitCode === undefined
+				? t("chat:commandExecution.stopped")
+				: t("chat:commandExecution.exitStatus", { exitCode: status.exitCode })
+			: ""
+
 	// Extract command patterns from the actual command that was executed
 	const commandPatterns = useMemo<CommandPattern[]>(() => {
 		// First get all individual commands (including subshell commands) using parseCommand
@@ -121,12 +129,16 @@ export const CommandExecution = ({ executionId, text, icon, title }: CommandExec
 					{title}
 					{status?.status === "exited" && (
 						<div className="flex flex-row items-center gap-2 font-mono text-xs">
-							<StandardTooltip
-								content={t("chat.commandExecution.exitStatus", { exitStatus: status.exitCode })}>
+							<StandardTooltip content={exitLabel}>
 								<div
+									aria-label={exitLabel}
 									className={cn(
 										"rounded-full size-2",
-										status.exitCode === 0 ? "bg-green-600" : "bg-red-600",
+										status.exitCode === undefined
+											? "bg-vscode-descriptionForeground"
+											: status.exitCode === 0
+												? "bg-green-600"
+												: "bg-red-600",
 									)}
 								/>
 							</StandardTooltip>

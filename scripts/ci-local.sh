@@ -115,7 +115,10 @@ run_step "check-docs" node scripts/check-docs.mjs
 if [ $FAST -eq 1 ]; then
   printf '\n\033[1;33m▶ unit test — --fast のためスキップ\033[0m\n'
 else
-  run_step "unit test (coverage)" $pnpm_cmd test:coverage
+  # パッケージは 1 つずつ実行する。vitest はパッケージごとにコアの数だけワーカーを立てるので、
+  # turbo が src と webview を同時に起動すると、8 コアに 14 以上のワーカーが載る。単独なら 1 秒で
+  # 終わる webview の試験が 5 秒の上限を超え、実行のたびに別の試験が時間切れになっていた。
+  run_step "unit test (coverage)" $pnpm_cmd test:coverage --concurrency=1
 fi
 
 # e2e（スモーク）。VS Code を実際に起動して拡張を読み込む。

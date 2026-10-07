@@ -133,6 +133,8 @@ vi.mock("react-virtuoso", () => {
 	) {
 		const atBottomRef = useRef(atBottomStateChange)
 		const timeoutIdsRef = useRef<number[]>([])
+		const dataLengthRef = useRef(data.length)
+		dataLengthRef.current = data.length
 
 		harness.followOutput = followOutput
 		harness.initialTopMostItemIndex = initialTopMostItemIndex
@@ -144,7 +146,11 @@ vi.mock("react-virtuoso", () => {
 			scrollToIndex: (options) => {
 				harness.scrollCalls += 1
 				harness.scrollToIndexArgs.push(options)
-				const reachedBottom = harness.scrollCalls >= harness.atBottomAfterCalls
+				// 本物と同じく、末尾の行へのスクロールだけが底に着く。以前はどの行へのスクロールでも底に
+				// 着いたと通知しており、チェックポイントへ戻った 20ms 後にボタンが隠れていた。負荷で
+				// クリックの間隔が 20ms を超えると、連打の試験がボタンを見つけられずに失敗した。
+				const targetsLastRow = options.index === "LAST" || options.index >= dataLengthRef.current - 1
+				const reachedBottom = harness.scrollCalls >= harness.atBottomAfterCalls && targetsLastRow
 				const timeoutId = window.setTimeout(() => {
 					atBottomRef.current?.(reachedBottom)
 				}, harness.signalDelayMs)
@@ -547,11 +553,8 @@ describe("ChatView scroll behavior regression coverage", () => {
 		})
 	})
 
-	// このテストはフル並列実行時の CPU 競合でタイミングが揺れて flaky だった。ボタンは毎クリック
-	// 取り直す（連打中の再描画で DOM が差し替わっても古い参照への no-op を避ける）。逆に「待機」を
-	// 挟むと再描画でオーバーレイごとボタンが一瞬消える窓が開くので、待たずに連続クリックする。
-	// 残る負荷ゆらぎは retry で吸収する（isolation では安定。ロジック自体は正しい）。
-	it("repeated checkpoint clicks step backward through previous checkpoints", { retry: 3 }, async () => {
+	// ボタンは毎クリック取り直す（連打中の再描画で DOM が差し替わっても古い参照への no-op を避ける）。
+	it("repeated checkpoint clicks step backward through previous checkpoints", async () => {
 		await hydrate(2, buildMessagesWithMultipleCheckpoints(Date.now() - 3_000))
 		await waitForCalls(2)
 		await waitForCallsSettled()

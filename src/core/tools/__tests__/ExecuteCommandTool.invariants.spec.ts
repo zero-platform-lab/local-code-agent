@@ -53,8 +53,10 @@ vi.mock("../../../utils/storage", () => ({
 }))
 
 vi.mock("../../../integrations/terminal/TerminalRegistry", () => ({
-	TerminalRegistry: { getOrCreateTerminal: vi.fn() },
+	TerminalRegistry: { getOrCreateTerminal: vi.fn(), getIdleTaskTerminal: vi.fn() },
 }))
+
+vi.mock("../../../utils/shell", () => ({ getShell: vi.fn(() => "/bin/bash") }))
 
 vi.mock("../../../integrations/terminal/Terminal", () => {
 	// compressTerminalOutput は BaseTerminal の static。既定では素通し（identity）に
@@ -94,9 +96,11 @@ import { TerminalRegistry } from "../../../integrations/terminal/TerminalRegistr
 import { Terminal } from "../../../integrations/terminal/Terminal"
 import { getTaskDirectoryPath } from "../../../utils/storage"
 import { ExecuteCommandTool, executeCommandInTerminal, resolveAgentTimeoutMs } from "../ExecuteCommandTool"
+import { getShell } from "../../../utils/shell"
 
 const mockedExeca = vi.mocked(execa)
 const mockedGetOrCreateTerminal = vi.mocked(TerminalRegistry.getOrCreateTerminal)
+const mockedGetIdleTaskTerminal = vi.mocked(TerminalRegistry.getIdleTaskTerminal)
 const mockedCompress = vi.mocked(Terminal.compressTerminalOutput)
 const mockedGetTaskDirectoryPath = vi.mocked(getTaskDirectoryPath)
 
@@ -265,6 +269,7 @@ beforeEach(() => {
 	interceptorState.finalizeResult = { preview: "", totalBytes: 0, artifactPath: null, truncated: false }
 
 	mockedGetOrCreateTerminal.mockReset()
+	mockedGetIdleTaskTerminal.mockReset()
 	mockedCompress.mockReset().mockImplementation((input: string) => input)
 	mockedGetTaskDirectoryPath.mockReset().mockImplementation(async (base: string, taskId: string) => {
 		return `${base}/tasks/${taskId}`
@@ -1036,6 +1041,33 @@ describe("executeCommandInTerminal - command_output の配信", () => {
 		expect(outputSays[1][1]).toBe("x")
 	})
 
+	it("スロットルのタイマーが張られている間の出力では、タイマーを張り直さない", async () => {
+		const { host } = makeHost()
+		const timers = vi.spyOn(global, "setTimeout")
+		makeTerminal({
+			script: async (cb, p) => {
+				await emitLine(cb, "a\n", p) // 直ちに partial 送信
+				await emitLine(cb, "b\n", p) // 150ms 以内 → タイマーを張る
+				await emitLine(cb, "c\n", p) // タイマーが残っている → 張らない
+				await sleep(220)
+				await cb.onCompleted("a\nb\nc\n", p as never)
+				cb.onShellExecutionComplete({ exitCode: 0 }, p as never)
+			},
+		})
+
+		await executeCommandInTerminal(host as never, { executionId: "e", command: "echo abc" })
+
+		// スロットルのタイマーは 150ms から経過時間を引いた長さ。終わりの delay(50) と sleep(220) を除く。
+		const throttleTimers = timers.mock.calls.filter(([, ms]) => typeof ms === "number" && ms > 50 && ms <= 150)
+		timers.mockRestore()
+		expect(throttleTimers).toHaveLength(1)
+		const partials = host.say.mock.calls.filter(
+			([type, , , partial]) => type === "command_output" && partial === true,
+		)
+		// 1 回目は "a"、タイマーで "a b c" をまとめて 1 回
+		expect(partials.map(([, text]) => text)).toEqual(["a\n", "a\nb\nc\n"])
+	})
+
 	it("完了後に流れてきた出力ではもう partial を出さない", async () => {
 		const { host } = makeHost()
 		makeTerminal({
@@ -1163,6 +1195,69 @@ describe("ExecuteCommandTool - 設定とタイムアウトの連携", () => {
 		await new ExecuteCommandTool().execute({ command: "echo ok" } as never, host as never, cb as never)
 
 		expect(mockedGetOrCreateTerminal).toHaveBeenCalledWith("/repo", "task-1", "vscode")
+	})
+
+	it("VS Code のターミナルでは、タスクの空いているターミナルを cwd によらず使い続ける", async () => {
+		// 以前は cwd が一致するターミナルだけを使い回し、`Set-Location` の後のコマンドは新しい
+		// ターミナルで実行されて、変数や環境変数が消えていた。
+		const { host } = makeHost({ providerState: { terminalShellIntegrationDisabled: false } })
+		const { terminal } = makeTerminal({ cwd: "/repo/.agent" })
+		mockedGetIdleTaskTerminal.mockReturnValue(terminal as never)
+		const cb = makeCallbacks()
+
+		await new ExecuteCommandTool().execute({ command: "Get-Location" } as never, host as never, cb as never)
+
+		expect(mockedGetIdleTaskTerminal).toHaveBeenCalledWith("task-1", "vscode")
+		expect(mockedGetOrCreateTerminal).not.toHaveBeenCalled()
+		// cwd を指定していないので、ターミナルの今のディレクトリのまま実行する
+		expect(ranCommands).toEqual(["Get-Location"])
+	})
+
+	it("VS Code のターミナルで cwd を指定されたら、先頭でそのディレクトリへ移る", async () => {
+		const { host } = makeHost({ providerState: { terminalShellIntegrationDisabled: false } })
+		const { terminal } = makeTerminal({ cwd: "/repo/.agent" })
+		mockedGetIdleTaskTerminal.mockReturnValue(terminal as never)
+		const cb = makeCallbacks()
+
+		await new ExecuteCommandTool().execute({ command: "ls", cwd: "/repo/src" } as never, host as never, cb as never)
+
+		expect(getShell).toHaveBeenCalled()
+		expect(ranCommands).toEqual(["cd '/repo/src' && ls"])
+	})
+
+	it("指定された cwd がターミナルの今のディレクトリと同じなら、移るコマンドを付けない", async () => {
+		const { host } = makeHost({ providerState: { terminalShellIntegrationDisabled: false } })
+		const { terminal } = makeTerminal({ cwd: "/repo/src" })
+		mockedGetIdleTaskTerminal.mockReturnValue(terminal as never)
+		const cb = makeCallbacks()
+
+		await new ExecuteCommandTool().execute({ command: "ls", cwd: "/repo/src" } as never, host as never, cb as never)
+
+		expect(ranCommands).toEqual(["ls"])
+	})
+
+	it("VS Code のターミナルでも、空いているターミナルが無ければ cwd で探すか作る", async () => {
+		const { host } = makeHost({ providerState: { terminalShellIntegrationDisabled: false } })
+		makeTerminal()
+		mockedGetIdleTaskTerminal.mockReturnValue(undefined)
+		const cb = makeCallbacks()
+
+		await new ExecuteCommandTool().execute({ command: "ls", cwd: "/repo/src" } as never, host as never, cb as never)
+
+		expect(mockedGetOrCreateTerminal).toHaveBeenCalledWith("/repo/src", "task-1", "vscode")
+		expect(ranCommands).toEqual(["ls"])
+	})
+
+	it("新しいシェルで実行する経路（execa）では、ターミナルを使い続けない", async () => {
+		const { host } = makeHost({ providerState: { terminalShellIntegrationDisabled: true } })
+		const { terminal } = makeTerminal()
+		mockedGetIdleTaskTerminal.mockReturnValue(terminal as never)
+		const cb = makeCallbacks()
+
+		await new ExecuteCommandTool().execute({ command: "ls" } as never, host as never, cb as never)
+
+		expect(mockedGetIdleTaskTerminal).not.toHaveBeenCalled()
+		expect(mockedGetOrCreateTerminal).toHaveBeenCalledWith("/repo", "task-1", "execa")
 	})
 
 	it("直前の ask タイムスタンプを実行 ID に使う", async () => {

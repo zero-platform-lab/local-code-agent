@@ -1,9 +1,18 @@
 // npx vitest run integrations/terminal/__tests__/shellInvocation.spec.ts
 
 import { execa } from "execa"
-import { existsSync } from "fs"
+import { existsSync, mkdtempSync, rmSync } from "fs"
+import os from "os"
+import path from "path"
 
-import { buildShellInvocation, CMD_COMMAND_ENV, isCmd, isPowerShell, POWERSHELL_UTF8_PREFIX } from "../shellInvocation"
+import {
+	buildShellInvocation,
+	changeDirectoryPrefix,
+	CMD_COMMAND_ENV,
+	isCmd,
+	isPowerShell,
+	POWERSHELL_UTF8_PREFIX,
+} from "../shellInvocation"
 
 describe("buildShellInvocation", () => {
 	it.each([
@@ -61,6 +70,22 @@ describe("buildShellInvocation", () => {
 	})
 })
 
+describe("changeDirectoryPrefix", () => {
+	it("PowerShell は Set-Location で移り、移れなければ止める。' は '' にする", () => {
+		expect(changeDirectoryPrefix("C:\\Program Files\\PowerShell\\7\\pwsh.exe", "C:\\w\\it's")).toBe(
+			"Set-Location -LiteralPath 'C:\\w\\it''s' -ErrorAction Stop; ",
+		)
+	})
+
+	it("cmd.exe は cd /d で、ドライブもまたいで移る", () => {
+		expect(changeDirectoryPrefix("C:\\Windows\\System32\\cmd.exe", "D:\\w\\a b")).toBe('cd /d "D:\\w\\a b" && ')
+	})
+
+	it("それ以外は cd で移る。' は '\\'' にする", () => {
+		expect(changeDirectoryPrefix("/bin/bash", "/w/it's")).toBe("cd '/w/it'\\''s' && ")
+	})
+})
+
 // 以前は shell: true（Linux なら /bin/sh）で実行していた。Ubuntu の /bin/sh は dash で、プロンプトで
 // 伝えた bash の書き方（[[ … ]] など）が失敗した。本物のシェルで違いを確かめる。
 describe.skipIf(process.platform === "win32" || !existsSync("/bin/bash"))("本物のシェルで実行する", () => {
@@ -69,6 +94,23 @@ describe.skipIf(process.platform === "win32" || !existsSync("/bin/bash"))("本�
 		if (invocation.kind !== "shell") throw new Error("unexpected")
 		return execa({ shell: invocation.shell, reject: false })`${invocation.command}`
 	}
+
+	it("移る前置きは、' を含むディレクトリへ移り、移れなければ後ろのコマンドを実行しない", async () => {
+		const dir = mkdtempSync(path.join(os.tmpdir(), "it's "))
+		try {
+			const moved = await run("/bin/bash", `${changeDirectoryPrefix("/bin/bash", dir)}pwd`)
+			expect(moved.stdout).toBe(dir)
+
+			const failed = await run(
+				"/bin/bash",
+				`${changeDirectoryPrefix("/bin/bash", path.join(dir, "無い"))}echo ran`,
+			)
+			expect(failed.stdout).not.toContain("ran")
+			expect(failed.exitCode).not.toBe(0)
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})
 
 	it("bash で実行すれば、bash の書き方が通る", async () => {
 		const result = await run("/bin/bash", "[[ 1 == 1 ]] && echo ok")

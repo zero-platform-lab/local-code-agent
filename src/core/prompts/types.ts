@@ -18,4 +18,9 @@ export interface SystemPromptSettings {
 	 * 一覧に当たる形でコマンドを組めるよう、プロンプトに載せる。
 	 */
 	allowedCommands?: string[]
+	/**
+	 * 「インラインターミナルを使用」（既定は true）。true ならコマンドごとに新しいシェルで実行し、
+	 * false なら VS Code のターミナルを使い続ける。シェルの状態が引き継がれるかをモデルに伝えるのに使う。
+	 */
+	terminalShellIntegrationDisabled?: boolean
 }

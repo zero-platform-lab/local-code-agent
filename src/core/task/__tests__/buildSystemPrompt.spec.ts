@@ -89,6 +89,12 @@ describe("buildSystemPrompt", () => {
 		expect(optionsArg()).toMatchObject({ autonomyMode: "auto", allowedCommands: ["git", "npm test"] })
 	})
 
+	it("「インラインターミナルを使用」の設定を、状態から SYSTEM_PROMPT に渡す", async () => {
+		await buildSystemPrompt(makeDeps({ state: { terminalShellIntegrationDisabled: false } }))
+
+		expect(optionsArg()).toMatchObject({ terminalShellIntegrationDisabled: false })
+	})
+
 	it("MCP hub が取得できなければ throw する", async () => {
 		mockedGetInstance.mockResolvedValue(undefined)
 

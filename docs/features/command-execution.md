@@ -34,6 +34,26 @@ VS Code のシェル統合を使うと、コマンドの開始と終了、およ
 シェル統合の待機と、コマンドを発行するまでの遅延は、いずれも設定で変えられる。
 どちらも環境ごとの差を吸収するためにある。
 
+### シェルの状態が引き継がれるかは、実行の経路で決まる
+
+設定の「インラインターミナルを使用」（既定はオン）で、コマンドを実行する経路を選ぶ。
+
+- **オン（既定）：** コマンドごとに新しいシェルを起動する。変数・環境変数・ディレクトリの
+  移動・仮想環境の有効化は、次のコマンドに引き継がれない。標準入力は閉じるので、入力を待つ
+  コマンドには答えられない
+- **オフ：** VS Code のターミナルで実行し、タスクの間は空いているターミナルを使い続ける。
+  状態は次のコマンドに引き継がれる。`cwd` を指定されたときだけ、先頭でそのディレクトリへ
+  移る（`src/integrations/terminal/shellInvocation.ts` の `changeDirectoryPrefix`）。前の
+  コマンドがまだ動いていれば、別のターミナルで実行するので、状態は引き継がれない
+
+システムプロンプトは、この設定に合わせて書き分ける（`src/core/prompts/sections/capabilities.ts`）。
+以前は設定によらず「VS Code のターミナルで実行するので対話的なコマンドも使える」「コマンドは
+毎回新しいターミナルで実行される」と伝えていた。モデルは、引き継がれない変数を次のコマンドで
+使って失敗し、引き継がれた結果を異常と解釈していた。
+
+VS Code のターミナルでは、`git` がページャ（`less`）を起動し、出力に制御列が残っていた。
+ターミナルに `GIT_PAGER=cat` を渡して止める。
+
 ### プロンプトで伝えたシェルで実行する
 
 LLM に伝えるシェル（システムプロンプトの「Default Shell」と、連結の書き方の指示）と、
@@ -92,6 +112,8 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
 | シェル統合を使わない経路            | `src/integrations/terminal/__tests__/ExecaTerminalProcess.spec.ts` |
 | シェルの種類ごとの起動の形          | `src/integrations/terminal/__tests__/shellInvocation.spec.ts`      |
 | VS Code の既定のシェルを使うこと    | `src/utils/__tests__/shell.spec.ts`                                |
+| ターミナルを使い続けること          | `src/core/tools/__tests__/ExecuteCommandTool.invariants.spec.ts`   |
+| プロンプトの書き分け                | `src/core/prompts/__tests__/sections.spec.ts`                      |
 | 出力が会話へ戻ること                | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                   |
 | 非ゼロの終了コードが LLM へ戻ること | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                  |
 

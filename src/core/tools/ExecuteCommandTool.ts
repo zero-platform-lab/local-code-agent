@@ -18,6 +18,9 @@ import { ExitCodeDetails, AgentTerminalCallbacks, AgentTerminalProcess } from ".
 import { TerminalRegistry } from "../../integrations/terminal/TerminalRegistry"
 import { Terminal } from "../../integrations/terminal/Terminal"
 import { OutputInterceptor } from "../../integrations/terminal/OutputInterceptor"
+import { changeDirectoryPrefix } from "../../integrations/terminal/shellInvocation"
+import { arePathsEqual } from "../../utils/path"
+import { getShell } from "../../utils/shell"
 import { Package } from "../../shared/package"
 import { t } from "../../i18n"
 import { getTaskDirectoryPath } from "../../utils/storage"
@@ -393,7 +396,19 @@ export async function executeCommandInTerminal(
 		},
 	}
 
-	const terminal = await TerminalRegistry.getOrCreateTerminal(workingDir, task.taskId, terminalProvider)
+	// VS Code のターミナルで実行するときは、タスクのターミナルを使い続ける。変数・環境変数・
+	// ディレクトリの移動を、次のコマンドへ引き継ぐためである。以前は cwd が一致するターミナル
+	// だけを使い回し、`Set-Location` の後のコマンドは新しいターミナルで実行されて状態が消えていた。
+	// cwd を指定されたときだけ、先頭でそのディレクトリへ移る。
+	let commandToRun = command
+	const sessionTerminal =
+		terminalProvider === "vscode" ? TerminalRegistry.getIdleTaskTerminal(task.taskId, terminalProvider) : undefined
+	const terminal =
+		sessionTerminal ?? (await TerminalRegistry.getOrCreateTerminal(workingDir, task.taskId, terminalProvider))
+
+	if (sessionTerminal && customCwd && !arePathsEqual(workingDir, sessionTerminal.getCurrentWorkingDirectory())) {
+		commandToRun = changeDirectoryPrefix(getShell(), workingDir) + command
+	}
 
 	if (terminal instanceof Terminal) {
 		terminal.terminal.show(true)
@@ -410,7 +425,7 @@ export async function executeCommandInTerminal(
 		return [false, "The command was not run because the task was cancelled."]
 	}
 
-	const process = terminal.runCommand(command, callbacks)
+	const process = terminal.runCommand(commandToRun, callbacks)
 	task.terminalProcess = process
 
 	// Dual-timeout logic:

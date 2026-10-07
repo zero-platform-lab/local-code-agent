@@ -38,6 +38,7 @@ interface SystemPromptProvider {
 				enableSubfolderRules?: boolean
 				autonomyMode?: AutonomyMode
 				allowedCommands?: string[]
+				terminalShellIntegrationDisabled?: boolean
 		  }
 		| undefined
 	>
@@ -90,6 +91,7 @@ export async function buildSystemPrompt(deps: BuildSystemPromptDeps): Promise<st
 		enableSubfolderRules,
 		autonomyMode,
 		allowedCommands,
+		terminalShellIntegrationDisabled,
 	} = state ?? {}
 
 	const provider = deps.providerRef.deref()
@@ -122,6 +124,7 @@ export async function buildSystemPrompt(deps: BuildSystemPromptDeps): Promise<st
 			isStealthModel: modelInfo?.isStealthModel,
 			autonomyMode,
 			allowedCommands,
+			terminalShellIntegrationDisabled,
 		},
 		undefined, // todoList
 		deps.api.getModel().id,

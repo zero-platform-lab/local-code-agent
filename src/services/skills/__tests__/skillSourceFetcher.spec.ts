@@ -76,6 +76,43 @@ describe("fetchSkillSource", () => {
 		expect(git.env).toHaveBeenCalledWith(expect.objectContaining({ GIT_TERMINAL_PROMPT: "0" }))
 	})
 
+	// 試験用の gitFactory（vi.fn）は、本物の simple-git 4 のように環境変数で操作を拒否しない。本物を
+	// 通して、親に EDITOR や GIT_ で始まる変数があっても、clone・pull の前の操作が拒否されないことを
+	// 確かめる。以前は親の環境変数をまるごと .env() に渡し、EDITOR があるだけで拒否されていた。
+	it.each([
+		[false, "clone"],
+		[true, "pull"],
+	])(
+		"本物の simple-git 4 で、親に EDITOR・GIT_DIR があっても拒否されない（既存の取得元：%s）",
+		async (existingRepo, method) => {
+			vi.stubEnv("EDITOR", "vim")
+			vi.stubEnv("GIT_DIR", "/nowhere")
+			const cwd = await fsp.mkdtemp(path.join(os.tmpdir(), "skill-git-"))
+			const ran: string[] = []
+			const gitFactory = vi.fn((options: Parameters<typeof defaultDeps.gitFactory>[0]) => {
+				const real = defaultDeps.gitFactory({ ...options, baseDir: cwd })
+				const version = async () => {
+					ran.push(await real.raw(["--version"]))
+				}
+				return { env: (env: Record<string, string>) => real.env(env), clone: version, pull: version }
+			})
+
+			try {
+				const result = await fetchSkillSource({ url: "https://host/a/b", baseDir: cwd }, {
+					gitFactory,
+					ensureDirectory: vi.fn().mockResolvedValue(undefined),
+					directoryExists: vi.fn().mockResolvedValue(existingRepo),
+				} as never)
+
+				expect(result).toMatchObject({ ok: true, action: method === "clone" ? "cloned" : "updated" })
+				expect(ran[0]).toMatch(/^git version/)
+			} finally {
+				vi.unstubAllEnvs()
+				await fsp.rm(cwd, { recursive: true, force: true })
+			}
+		},
+	)
+
 	it("解決した proxy を http.proxy として渡す（FR-NET-13a）", async () => {
 		resolveEffectiveProxy.mockReturnValue({ url: "http://proxy:3128", source: "profile" })
 		const { gitFactory, deps } = makeDeps()

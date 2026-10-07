@@ -1,7 +1,9 @@
 import * as path from "path"
 import { promises as fs } from "fs"
 
-import simpleGit, { type SimpleGit, type SimpleGitOptions } from "simple-git"
+import { simpleGit, type SimpleGit, type SimpleGitOptions } from "simple-git"
+
+import { withoutGuardedGitEnv } from "../../utils/gitEnv"
 
 import { buildGitInvocation, type SkillSourceProxy } from "./skillSourceGit"
 import { parseSkillSourceUrl } from "./skillSourcePath"
@@ -58,19 +60,22 @@ export const defaultDeps: Deps = {
 	},
 }
 
-function gitOptions(baseDir: string, config: string[]): Partial<SimpleGitOptions> {
+function gitOptions(baseDir: string, config: string[], env: Record<string, string>): Partial<SimpleGitOptions> {
 	return {
 		baseDir,
 		config,
-		// simple-git は、環境変数が editor / pager / askpass を起動させ得る状態だと
-		// 操作そのものを拒む。こちらは `GIT_TERMINAL_PROMPT=0` で入力を待たせない側に
-		// 倒しているので、親から紛れ込んだ変数で止まらないよう明示的に許す。
-		unsafe: {
-			allowUnsafeEditor: true,
-			allowUnsafePager: true,
-			allowUnsafeAskPass: true,
-		},
+		// 自分で足す環境変数（`GIT_TERMINAL_PROMPT`）だけを許す。simple-git 4 は、`GIT_` で始まる
+		// 変数を `.env()` で渡すと、ここに名前が無い限り操作ごと拒否する。
+		allowEnvironment: Object.keys(env),
 	}
+}
+
+/**
+ * git に渡す環境変数。親の環境変数から、simple-git 4 が拒否するもの（`GIT_` で始まるものと、
+ * エディタ・ページャ・askpass を起動させ得るもの）を除き、自分で足すものを重ねる。
+ */
+function gitEnv(env: Record<string, string>): Record<string, string> {
+	return { ...withoutGuardedGitEnv(process.env), ...env }
 }
 
 export async function fetchSkillSource(
@@ -89,8 +94,8 @@ export async function fetchSkillSource(
 		if (await deps.directoryExists(path.join(directory, ".git"))) {
 			// 2 回目以降は更新する（`FR-EXT-05d`）。消して clone し直すと、取得元に
 			// 無いものまで巻き添えで消える。
-			const git = deps.gitFactory(gitOptions(directory, invocation.config))
-			git.env({ ...process.env, ...invocation.env })
+			const git = deps.gitFactory(gitOptions(directory, invocation.config, invocation.env))
+			git.env(gitEnv(invocation.env))
 			await git.pull()
 			return { ok: true, directory, action: "updated", proxyIgnored: invocation.proxyIgnored }
 		}
@@ -98,8 +103,8 @@ export async function fetchSkillSource(
 		const parent = path.dirname(directory)
 		await deps.ensureDirectory(parent)
 
-		const git = deps.gitFactory(gitOptions(parent, invocation.config))
-		git.env({ ...process.env, ...invocation.env })
+		const git = deps.gitFactory(gitOptions(parent, invocation.config, invocation.env))
+		git.env(gitEnv(invocation.env))
 		await git.clone(params.url, directory)
 
 		return { ok: true, directory, action: "cloned", proxyIgnored: invocation.proxyIgnored }

@@ -4,7 +4,9 @@ import * as path from "path"
 import crypto from "crypto"
 import EventEmitter from "events"
 
-import simpleGit, { SimpleGit, SimpleGitOptions } from "simple-git"
+import { simpleGit, SimpleGit, SimpleGitOptions } from "simple-git"
+
+import { isGuardedGitEnvKey, withoutGuardedGitEnv } from "../../utils/gitEnv"
 import pWaitFor from "p-wait-for"
 import * as vscode from "vscode"
 
@@ -25,42 +27,11 @@ import { getExcludePatterns } from "./excludes"
  * @returns A SimpleGit instance with sanitized environment
  */
 function createSanitizedGit(baseDir: string): SimpleGit {
-	// Create a clean environment by explicitly unsetting git-related environment variables
-	// that could interfere with checkpoint operations
-	const sanitizedEnv: Record<string, string> = {}
-	const removedVars: string[] = []
-
-	// Copy all environment variables except git-specific ones
-	for (const [key, value] of Object.entries(process.env)) {
-		// Skip git environment variables that would override repository location
-		// or invoke interactive helpers. The shadow checkpoint git only runs
-		// scripted operations (add/commit -m/ls-files/etc.) — an inherited
-		// GIT_EDITOR / GIT_PAGER / GIT_ASKPASS is never legitimate here, and
-		// simple-git >=3.32 refuses to spawn git while those are set unless
-		// the corresponding unsafe flag is opted in.
-		if (
-			key === "GIT_DIR" ||
-			key === "GIT_WORK_TREE" ||
-			key === "GIT_INDEX_FILE" ||
-			key === "GIT_OBJECT_DIRECTORY" ||
-			key === "GIT_ALTERNATE_OBJECT_DIRECTORIES" ||
-			key === "GIT_CEILING_DIRECTORIES" ||
-			key === "GIT_TEMPLATE_DIR" ||
-			key === "GIT_EDITOR" ||
-			key === "GIT_SEQUENCE_EDITOR" ||
-			key === "GIT_PAGER" ||
-			key === "GIT_ASKPASS" ||
-			key === "SSH_ASKPASS"
-		) {
-			removedVars.push(`${key}=${value}`)
-			continue
-		}
-
-		// Only include defined values
-		if (value !== undefined) {
-			sanitizedEnv[key] = value
-		}
-	}
+	// GIT_DIR / GIT_WORK_TREE のように影の git の場所を変えてしまう変数と、エディタや askpass を
+	// 起動させ得る変数を取り除く。影の git は台本どおりの操作（add・commit -m・ls-files など）しか
+	// しないので、どれも要らない。simple-git 4 は、これらを .env() で渡すと操作ごと拒否する。
+	const sanitizedEnv = withoutGuardedGitEnv(process.env)
+	const removedVars = Object.keys(process.env).filter(isGuardedGitEnvKey)
 
 	// Log which git env vars were removed (helps with debugging Dev Container issues)
 	if (removedVars.length > 0) {
@@ -72,17 +43,8 @@ function createSanitizedGit(baseDir: string): SimpleGit {
 	const options: Partial<SimpleGitOptions> = {
 		baseDir,
 		config: [],
-		// simple-git >=3.32 blocks operations if inherited env vars would let git
-		// spawn an editor/pager/askpass. The env is already sanitized above (the
-		// primary defence), but simple-git checks env at spawn time — the shadow
-		// git process gets spawned from the parent env before git.env() takes
-		// effect on the underlying binary. Opt in to the categories that shadow
-		// git operations legitimately never trigger (no interactive prompts, no
-		// external programs) so a stray inherited env var doesn't wedge us.
+		// エディタ・ページャ・askpass の変数は上で取り除いたので、それらを許す指定は要らない。
 		unsafe: {
-			allowUnsafeEditor: true,
-			allowUnsafePager: true,
-			allowUnsafeAskPass: true,
 			// initShadowGit passes `--template=""` on purpose so a user's
 			// init.templateDir doesn't leak hooks/config into the shadow repo.
 			allowUnsafeTemplateDir: true,

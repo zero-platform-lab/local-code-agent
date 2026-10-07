@@ -183,7 +183,8 @@ describe("parseCommand — 引用符の中の改行とヒアドキュメント",
 	})
 
 	it("終わりの行が無いヒアドキュメントは、残りをすべて本文とみなす", () => {
-		expect(parseCommand("cat <<'EOF'\nbody")).toEqual(["cat < < EOF"])
+		// shell-quote 1.12 から、<< を 1 つの演算子として読む（以前は "cat < < EOF" だった）
+		expect(parseCommand("cat <<'EOF'\nbody")).toEqual(["cat << EOF"])
 	})
 })
 

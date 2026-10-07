@@ -115,7 +115,8 @@ vi.mock("simple-git", () => {
 	}
 
 	const simpleGit = vi.fn((options: any) => makeGit(options))
-	return { default: simpleGit, simpleGit }
+	// 本物（simple-git 4）には既定のエクスポートが無い。模したほうにも置かない。
+	return { simpleGit }
 })
 
 // fs/promises は全メソッドをモック。getDiff の readFile 分岐のみ戻り値を差し替える。
@@ -155,7 +156,7 @@ vi.mock("p-wait-for", () => ({
 
 import fsPromises from "fs/promises"
 import * as fileSearch from "../../../services/search/file-search"
-import simpleGitDefault from "simple-git"
+import { simpleGit as simpleGitDefault } from "simple-git"
 
 const fs = fsPromises as unknown as {
 	mkdir: ReturnType<typeof vi.fn>

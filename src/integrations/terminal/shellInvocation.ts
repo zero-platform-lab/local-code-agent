@@ -10,12 +10,16 @@ import * as path from "path"
 export const POWERSHELL_UTF8_PREFIX =
 	"[Console]::OutputEncoding=[System.Text.Encoding]::UTF8;$OutputEncoding=[System.Text.Encoding]::UTF8;"
 
-/** cmd.exe の出力を UTF-8 にする前置き（コードページ 65001）。 */
-export const CMD_UTF8_PREFIX = "chcp 65001>nul & "
+/** cmd.exe に、実行するコマンドを渡す環境変数の名前。 */
+export const CMD_COMMAND_ENV = "AGENT_COMMAND"
 
-/** コマンドを起動する形。`shell` があればそのシェルにコマンドの文字列を渡し、無ければ `file` を `args` で起動する。 */
+/**
+ * コマンドを起動する形。`shell` があればそのシェルにコマンドの文字列を渡し、無ければ `file` を
+ * `args` で起動する。`env` は足す環境変数、`verbatim` は引数をそのまま並べる（Windows で Node が
+ * 引用符を足さない）ことを表す。
+ */
 export type ShellInvocation =
-	| { kind: "file"; file: string; args: string[] }
+	| { kind: "file"; file: string; args: string[]; env?: Record<string, string>; verbatim?: boolean }
 	| { kind: "shell"; shell: string; command: string }
 
 function shellName(shell: string): string {
@@ -31,12 +35,30 @@ export function isCmd(shell: string): boolean {
 }
 
 /**
+ * `dir` へ移ってからコマンドを実行するための前置き。移れなければ、後ろのコマンドは実行しない。
+ */
+export function changeDirectoryPrefix(shell: string, dir: string): string {
+	if (isPowerShell(shell)) {
+		return `Set-Location -LiteralPath '${dir.replace(/'/g, "''")}' -ErrorAction Stop; `
+	}
+	if (isCmd(shell)) {
+		return `cd /d "${dir}" && `
+	}
+	return `cd '${dir.replace(/'/g, "'\\''")}' && `
+}
+
+/**
  * `shell` でコマンドを実行する形を決める。
  *
  * - PowerShell：`-Command` で渡す。`shell` の指定で渡すと、Node は PowerShell に `-c` を渡すが、
  *   プロファイルを読み込み、出力の文字コードも変えられない。`-NoProfile` で余計な出力と待ち時間を
  *   避け、前置きで出力を UTF-8 にする
- * - cmd.exe：`shell` の指定で渡し、前置きで出力を UTF-8 にする
+ * - cmd.exe：外側の cmd.exe で `chcp 65001` を実行してから、内側の cmd.exe でコマンドを実行する。
+ *   出力がパイプのとき、cmd.exe の内部コマンド（`echo`・`dir`）は起動したときのコードページで
+ *   書き、途中の `chcp` に従わない（Windows の実機で確認）。内側は 65001 で起動するので UTF-8 になる。
+ *   コマンドは環境変数で渡し、外側では遅延展開（`!AGENT_COMMAND!`）で取り出す。遅延展開は
+ *   `&` や `|` を読む処理の後に行われるので、コマンドの中の `&` を外側が区切りとして読まない。
+ *   内側は遅延展開を切り（`/v:off`）、コマンドの中の `!` をふつうの文字として扱う
  * - それ以外（bash・zsh・sh など）：`shell` の指定で渡す
  */
 export function buildShellInvocation(shell: string, command: string): ShellInvocation {
@@ -48,7 +70,14 @@ export function buildShellInvocation(shell: string, command: string): ShellInvoc
 		}
 	}
 	if (isCmd(shell)) {
-		return { kind: "shell", shell, command: `${CMD_UTF8_PREFIX}${command}` }
+		const inner = `chcp 65001>nul & "${shell}" /d /v:off /s /c "!${CMD_COMMAND_ENV}!"`
+		return {
+			kind: "file",
+			file: shell,
+			args: ["/d", "/v:on", "/s", "/c", `"${inner}"`],
+			env: { [CMD_COMMAND_ENV]: command },
+			verbatim: true,
+		}
 	}
 	return { kind: "shell", shell, command }
 }

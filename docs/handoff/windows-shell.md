@@ -17,7 +17,7 @@
 - 既定の経路（execa）も、`getShell` のシェルで実行する（`src/integrations/terminal/ExecaTerminalProcess.ts`）
 - 出力を UTF-8 にそろえる（`src/integrations/terminal/shellInvocation.ts`）
     - PowerShell：`powershell.exe -NoLogo -NoProfile -NonInteractive -Command "<UTF-8 に切り替える前置き>; <コマンド>"` で起動する
-    - `cmd.exe`：コマンドの前に `chcp 65001>nul & ` を付ける
+    - `cmd.exe`：`chcp 65001` を実行した外側の `cmd.exe` から、内側の `cmd.exe` を起動して実行する。コマンドは環境変数 `AGENT_COMMAND` で渡す（ブランチ `fix/cmd-utf8-output`。#141 の「`chcp 65001>nul & ` を前に付ける」形は、内部コマンドの出力に効かなかった）
 - 別のディレクトリで実行するときは、`cd` を前に付けず、ツールの `cwd` を使うよう LLM に伝える
 
 ## 準備
@@ -26,7 +26,7 @@
 
 ```bash
 git fetch
-git switch fix/one-shell-for-prompt-and-execution
+git switch fix/cmd-utf8-output
 pnpm install
 ```
 
@@ -76,7 +76,10 @@ git log -1 --format=%s
 
 1. `terminal.integrated.defaultProfile.windows` を `Command Prompt` にする
 2. 「システムプロンプトのプレビュー」で「Default Shell:」が `cmd.exe` になること
-3. Agent に `echo 日本語 && dir` を実行させ、失敗しないことと、「日本語」が文字化けしないことを確かめる
+3. Agent に次の 3 つを 1 つずつ実行させる
+    - `echo 日本語 && dir`：失敗しないこと。「日本語」と、`dir` の一覧のファイル名が文字化けしないこと。`dir` の見出しは英語（`Volume in drive E is …`）になる。コードページ 65001 では、Windows が見出しを英語で出すためで、不具合ではない
+    - `echo "a & b" && echo 次`：`"a & b"` と `次` の 2 行が出ること（引用符の中の `&` で区切られないこと）
+    - `echo x!y!z`：`x!y!z` がそのまま出ること（`!` が遅延展開で消えないこと）
 4. 確かめたら、設定を元に戻す
 
 ### 5. 拡張ホストのログ

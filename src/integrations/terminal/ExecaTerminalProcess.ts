@@ -60,7 +60,11 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 			const invocation = buildShellInvocation(BaseTerminal.getExecaShellPath() || getShell(), command)
 			this.subprocess =
 				invocation.kind === "file"
-					? execa(invocation.file, invocation.args, options)
+					? execa(invocation.file, invocation.args, {
+							...options,
+							env: { ...options.env, ...invocation.env },
+							windowsVerbatimArguments: invocation.verbatim,
+						})
 					: execa({ ...options, shell: invocation.shell })`${invocation.command}`
 
 			// シェルの PID を持つ。コマンド本体の PID は探さない。以前は `ps-tree` で探していたが、

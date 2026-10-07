@@ -104,6 +104,23 @@ describe("ExecaTerminalProcess", () => {
 			)
 		})
 
+		it("引数で起動する形（cmd.exe）では、足す環境変数と、引数をそのまま並べる指定を渡す", async () => {
+			BaseTerminal.setExecaShellPath("C:\\Windows\\System32\\cmd.exe")
+			await terminalProcess.run("echo 日本語")
+			const [file, args, options] = vitest.mocked(execa).mock.calls[0] as unknown as [
+				string,
+				string[],
+				{ env: Record<string, string>; windowsVerbatimArguments?: boolean; cwd: string },
+			]
+			expect(file).toBe("C:\\Windows\\System32\\cmd.exe")
+			expect(args.slice(0, 4)).toEqual(["/d", "/v:on", "/s", "/c"])
+			expect(options.env.AGENT_COMMAND).toBe("echo 日本語")
+			expect(options.env.LANG).toBe("en_US.UTF-8")
+			expect(options.windowsVerbatimArguments).toBe(true)
+			expect(options.cwd).toBe("/test/cwd")
+			BaseTerminal.setExecaShellPath(undefined)
+		})
+
 		// 以前は shell: true（Node の既定。Windows なら cmd.exe、Linux なら /bin/sh）で実行し、
 		// プロンプトで伝えたシェル（PowerShell・bash）の書き方のコマンドが失敗していた。
 		it("execaShellPath が無ければ、プロンプトと同じシェル（getShell）で実行する", async () => {

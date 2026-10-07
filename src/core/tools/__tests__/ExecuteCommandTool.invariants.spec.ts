@@ -96,6 +96,7 @@ import { TerminalRegistry } from "../../../integrations/terminal/TerminalRegistr
 import { Terminal } from "../../../integrations/terminal/Terminal"
 import { getTaskDirectoryPath } from "../../../utils/storage"
 import { ExecuteCommandTool, executeCommandInTerminal, resolveAgentTimeoutMs } from "../ExecuteCommandTool"
+import { abortBackgroundCommand } from "../../../integrations/terminal/backgroundCommands"
 import { getShell } from "../../../utils/shell"
 
 const mockedExeca = vi.mocked(execa)
@@ -172,6 +173,7 @@ function makeTerminal(options: TerminalOptions = {}) {
 	if (options.vscodeTerminal) {
 		terminal.terminal = { show: vi.fn() }
 	}
+	terminal.id = 3
 	terminal.getCurrentWorkingDirectory = getCurrentWorkingDirectory
 	terminal.runCommand = runCommand
 
@@ -663,8 +665,8 @@ describe("executeCommandInTerminal - 中断でプロセスを放置しない", (
 		expect(host.supersedePendingAsk).toHaveBeenCalledTimes(1)
 		expect(host.terminalProcess).toBeUndefined()
 		expect(rejected).toBe(false)
-		expect(String(result)).toContain("Command is still running in terminal  from '/repo'")
-		expect(String(result)).toContain("You will be updated on the terminal status")
+		expect(String(result)).toContain("Command is running in the background in terminal 3 from '/repo'")
+		expect(String(result)).toContain('under "Actively Running Terminals"')
 	})
 
 	it("バックグラウンド移行時に出力があればそれも返す", async () => {
@@ -712,7 +714,7 @@ describe("executeCommandInTerminal - 中断でプロセスを放置しない", (
 		})
 
 		expect(String(result)).toContain("Here's the output so far:\nhalfway output")
-		expect(String(result)).toContain("You will be updated on the terminal status")
+		expect(String(result)).toContain('under "Actively Running Terminals"')
 	})
 
 	it("cwd が空でも「まだ実行中」メッセージを組み立てられる", async () => {
@@ -726,7 +728,7 @@ describe("executeCommandInTerminal - 中断でプロセスを放置しない", (
 			agentTimeout: 20,
 		})
 
-		expect(String(result)).toContain("Command is still running in terminal .")
+		expect(String(result)).toContain("Command is running in the background in terminal 3 from ''.")
 	})
 
 	it("プロセスが例外で落ちたら握りつぶさず投げ直し、参照は片付ける", async () => {
@@ -955,7 +957,7 @@ describe("executeCommandInTerminal - 実行中の割り込み", () => {
 		expect(first.text).toContain("<user_message>\nそこで止めて\n</user_message>")
 	})
 
-	it("出力がまだ無い状態で割り込まれても結果を組み立てられる", async () => {
+	it("完了の前に割り込まれても、それまでの出力を返す", async () => {
 		const { host } = makeHost()
 		host.ask = vi.fn(async () => ({ response: "messageResponse", text: "やめて", images: undefined })) as never
 		makeTerminal({
@@ -972,7 +974,27 @@ describe("executeCommandInTerminal - 実行中の割り込み", () => {
 		})
 
 		expect(rejected).toBe(true)
-		// onCompleted が来ていないので result は空 → 改行だけになる
+		// onCompleted はまだ来ていない。以前は onCompleted でしか入らない result を読み、出力を返していなかった。
+		expect(String(result)).toContain("Here's the output so far:\nx")
+		expect(String(result)).toContain("<user_message>\nやめて\n</user_message>")
+	})
+
+	it("空の出力で割り込まれたら、途中までの出力の行を付けない", async () => {
+		const { host } = makeHost()
+		host.ask = vi.fn(async () => ({ response: "messageResponse", text: "やめて", images: undefined })) as never
+		makeTerminal({
+			script: async (cb, p) => {
+				await emitLine(cb, "", p)
+			},
+			hang: true,
+		})
+
+		const [, result] = await executeCommandInTerminal(host as never, {
+			executionId: "e",
+			command: "npm run dev",
+			agentTimeout: 20,
+		})
+
 		expect(String(result)).not.toContain("Here's the output so far")
 		expect(String(result)).toContain("<user_message>\nやめて\n</user_message>")
 	})
@@ -1163,7 +1185,7 @@ describe("ExecuteCommandTool - 設定とタイムアウトの連携", () => {
 
 		expect(proc.abort).not.toHaveBeenCalled()
 		expect(proc.continue).toHaveBeenCalledTimes(1)
-		expect(String(cb.pushToolResult.mock.calls[0][0])).toContain("Command is still running in terminal")
+		expect(String(cb.pushToolResult.mock.calls[0][0])).toContain("Command is running in the background")
 	})
 
 	it("allowlist に一致しなければタイムアウトは効いたままになる", async () => {
@@ -1480,5 +1502,147 @@ describe("resolveAgentTimeoutMs", () => {
 		expect(resolveAgentTimeoutMs(null)).toBe(0)
 		expect(resolveAgentTimeoutMs(0)).toBe(0)
 		expect(resolveAgentTimeoutMs(-5)).toBe(0)
+	})
+})
+
+// --- バックグラウンド実行 ------------------------------------------------------
+
+describe("executeCommandInTerminal - バックグラウンド実行（background）", () => {
+	it("終わりを待たずに結果を返し、コマンドは止めない。承認の問い合わせも出さない", async () => {
+		const { host } = makeHost()
+		const { proc } = makeTerminal({
+			hang: true,
+			script: async (cb, p) => {
+				cb.onShellExecutionStarted(77, p as never)
+			},
+		})
+
+		const [rejected, result] = await executeCommandInTerminal(host as never, {
+			executionId: "bg-1",
+			command: "npm run dev",
+			background: true,
+		})
+
+		expect(rejected).toBe(false)
+		expect(proc.continue).toHaveBeenCalledTimes(1)
+		expect(proc.abort).not.toHaveBeenCalled()
+		expect(host.supersedePendingAsk).toHaveBeenCalledTimes(1)
+		expect(host.terminalProcess).toBeUndefined()
+		expect(String(result)).toContain("Command is running in the background in terminal 3 from '/repo'")
+		expect(String(result)).toContain("Continue with the task without waiting for it to exit.")
+		abortBackgroundCommand("bg-1")
+	})
+
+	it("バックグラウンドに回った後の出力では、「実行中も続行」の問い合わせを出さない", async () => {
+		const { host } = makeHost()
+		let emit: (() => Promise<void>) | undefined
+		makeTerminal({
+			hang: true,
+			script: async (cb, p) => {
+				emit = () => emitLine(cb, "listening on :3000\n", p)
+			},
+		})
+
+		await executeCommandInTerminal(host as never, { executionId: "bg-2", command: "npm run dev", background: true })
+		await emit!()
+
+		expect(host.ask).not.toHaveBeenCalledWith("command_output", "")
+		abortBackgroundCommand("bg-2")
+	})
+
+	it("ユーザのタイムアウトが設定されていても、バックグラウンドのコマンドは止めない", async () => {
+		const { host } = makeHost()
+		const { proc } = makeTerminal({ hang: true, script: () => {} })
+
+		const [, result] = await executeCommandInTerminal(host as never, {
+			executionId: "bg-3",
+			command: "npm run dev",
+			background: true,
+			commandExecutionTimeout: 10,
+		})
+		await new Promise((resolve) => setTimeout(resolve, 30))
+
+		expect(proc.abort).not.toHaveBeenCalled()
+		expect(String(result)).toContain("running in the background")
+		abortBackgroundCommand("bg-3")
+	})
+
+	it("動き続けるコマンドは、実行の ID で止められる。止めたら一覧から消える", async () => {
+		const { host } = makeHost()
+		const { proc } = makeTerminal({ hang: true, script: () => {} })
+
+		await executeCommandInTerminal(host as never, { executionId: "bg-4", command: "npm run dev", background: true })
+
+		expect(abortBackgroundCommand("bg-4")).toBe(true)
+		expect(proc.abort).toHaveBeenCalledTimes(1)
+		expect(abortBackgroundCommand("bg-4")).toBe(false)
+		expect(proc.abort).toHaveBeenCalledTimes(1)
+	})
+
+	it("エージェントタイムアウトでバックグラウンドに回ったコマンドも、実行の ID で止められる", async () => {
+		const { host } = makeHost()
+		const { proc } = makeTerminal({ hang: true, script: () => {} })
+
+		await executeCommandInTerminal(host as never, { executionId: "bg-5", command: "npm run dev", agentTimeout: 10 })
+
+		expect(abortBackgroundCommand("bg-5")).toBe(true)
+		expect(proc.abort).toHaveBeenCalledTimes(1)
+	})
+
+	it("バックグラウンドに回った後で終わったコマンドは、一覧から外れる", async () => {
+		const { host } = makeHost()
+		let finish: (() => Promise<void>) | undefined
+		const { proc } = makeTerminal({
+			hang: true,
+			script: async (cb, p) => {
+				finish = () => cb.onCompleted("bye", p as never) as Promise<void>
+			},
+		})
+
+		await executeCommandInTerminal(host as never, { executionId: "bg-6", command: "npm run dev", background: true })
+		await finish!()
+
+		expect(abortBackgroundCommand("bg-6")).toBe(false)
+		expect(proc.abort).not.toHaveBeenCalled()
+	})
+
+	it("結果を返す前に終わったコマンドは、一覧に載せない", async () => {
+		const { host } = makeHost()
+		const { proc } = makeTerminal()
+
+		const [, result] = await executeCommandInTerminal(host as never, { executionId: "bg-7", command: "echo hi" })
+
+		expect(String(result)).toContain("Exit code: 0")
+		expect(abortBackgroundCommand("bg-7")).toBe(false)
+		expect(proc.abort).not.toHaveBeenCalled()
+	})
+
+	it("ツールの引数の background: true を、executeCommandInTerminal に渡す", async () => {
+		stubConfig()
+		const { host } = makeHost()
+		const { proc } = makeTerminal({ hang: true, script: () => {} })
+		const cb = makeCallbacks()
+
+		await new ExecuteCommandTool().execute(
+			{ command: "npm run dev", background: true } as never,
+			host as never,
+			cb as never,
+		)
+
+		expect(proc.continue).toHaveBeenCalledTimes(1)
+		expect(String(cb.pushToolResult.mock.calls[0][0])).toContain("running in the background")
+		abortBackgroundCommand(String(host.askState.lastMessageTs))
+	})
+
+	it.each([null, false, undefined])("background が %s なら、終わるまで待つ", async (background) => {
+		stubConfig()
+		const { host } = makeHost()
+		const { proc } = makeTerminal()
+		const cb = makeCallbacks()
+
+		await new ExecuteCommandTool().execute({ command: "echo hi", background } as never, host as never, cb as never)
+
+		expect(proc.continue).not.toHaveBeenCalled()
+		expect(String(cb.pushToolResult.mock.calls[0][0])).toContain("Exit code: 0")
 	})
 })

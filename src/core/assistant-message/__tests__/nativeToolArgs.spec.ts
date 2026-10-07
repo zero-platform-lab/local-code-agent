@@ -205,6 +205,13 @@ describe("buildNativeArgs — read_file", () => {
 		expect(buildNativeArgs("read_file", { files: "still-not-json{" }, "final")).toBeUndefined()
 	})
 
+	it("falls through to the path form when files is neither an array nor a string", () => {
+		const result = buildNativeArgs("read_file", { files: { path: "b.ts" }, path: "a.ts" }, "final") as any
+
+		expect(result._legacyFormat).toBeUndefined()
+		expect(result.path).toBe("a.ts")
+	})
+
 	it("falls through to the path form when files is an empty array", () => {
 		const result = buildNativeArgs("read_file", { files: [], path: "a.ts" }, "final") as any
 
@@ -274,10 +281,13 @@ describe("buildNativeArgs — per-tool shapes", () => {
 	})
 
 	it("carries optional extras for the remaining tools", () => {
-		expect(buildNativeArgs("execute_command", { command: "ls", cwd: "/x", timeout: 5 }, "final")).toEqual({
+		expect(
+			buildNativeArgs("execute_command", { command: "ls", cwd: "/x", timeout: 5, background: true }, "final"),
+		).toEqual({
 			command: "ls",
 			cwd: "/x",
 			timeout: 5,
+			background: true,
 		})
 		expect(buildNativeArgs("search_files", { path: "a", regex: "r", file_pattern: "*.ts" }, "final")).toEqual({
 			path: "a",

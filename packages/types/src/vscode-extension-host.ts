@@ -523,6 +523,8 @@ export interface WebviewMessage {
 	requestId?: string
 	ids?: string[]
 	terminalOperation?: "continue" | "abort"
+	/** terminalOperation の abort で止めるコマンド（コマンドの行の executionId）。 */
+	executionId?: string
 	messageTs?: number
 	restoreCheckpoint?: boolean
 	historyPreviewCollapsed?: boolean

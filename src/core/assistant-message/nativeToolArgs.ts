@@ -195,7 +195,7 @@ export const nativeArgsSpecs: Partial<Record<ToolName, NativeArgsSpec>> = {
 	execute_command: {
 		required: ["command"],
 		presence: "truthy",
-		build: (args) => ({ command: args.command, cwd: args.cwd, timeout: args.timeout }),
+		build: (args) => ({ command: args.command, cwd: args.cwd, timeout: args.timeout, background: args.background }),
 	},
 
 	// partial だけ truthy 判定（空文字では組まない）という非対称を保持している。

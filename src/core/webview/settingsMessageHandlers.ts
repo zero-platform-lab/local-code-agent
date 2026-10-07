@@ -13,6 +13,7 @@ import {
 
 import { changeLanguage, t } from "../../i18n"
 import { Terminal } from "../../integrations/terminal/Terminal"
+import { abortBackgroundCommand } from "../../integrations/terminal/backgroundCommands"
 import { Package } from "../../shared/package"
 import { experimentDefault } from "../../shared/experiments"
 import { exportSettings, importSettingsWithFeedback } from "../config/importExport"
@@ -179,6 +180,15 @@ export const settingsMessageHandlers: Partial<Record<WebviewMessage["type"], Set
 	},
 
 	terminalOperation: async (provider, message) => {
+		// バックグラウンドで動いているコマンドは、タスクの terminalProcess から外れているので、
+		// 実行の ID で引いて止める。
+		if (
+			message.terminalOperation === "abort" &&
+			message.executionId &&
+			abortBackgroundCommand(message.executionId)
+		) {
+			return
+		}
 		if (message.terminalOperation) {
 			provider.getCurrentTask()?.handleTerminalOperation(message.terminalOperation)
 		}

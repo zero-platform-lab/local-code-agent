@@ -8,6 +8,9 @@ import { killDescendants } from "./killDescendants"
 import { buildShellInvocation } from "./shellInvocation"
 import { getShell } from "../../utils/shell"
 
+/** 利用者が止めたコマンドの終わり方。終了コードは無い。 */
+const STOPPED = { exitCode: undefined, signalName: "SIGKILL" }
+
 export class ExecaTerminalProcess extends BaseTerminalProcess {
 	private terminalRef: WeakRef<AgentTerminal>
 	private aborted = false
@@ -132,11 +135,19 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 				}
 			}
 
-			this.emit("shell_execution_complete", { exitCode: 0 })
+			// 止めたコマンドを、終了コード 0（成功）として知らせない。画面の丸が緑になり、止めたのに
+			// 成功したように見えていた。
+			this.emit("shell_execution_complete", this.aborted ? STOPPED : { exitCode: 0 })
 		} catch (error) {
-			if (error instanceof ExecaError) {
+			if (this.aborted) {
+				this.emit("shell_execution_complete", STOPPED)
+			} else if (error instanceof ExecaError) {
 				console.error(`[ExecaTerminalProcess#run] shell execution error: ${error.message}`)
-				this.emit("shell_execution_complete", { exitCode: error.exitCode ?? 0, signalName: error.signal })
+				// シグナルで終わったときは終了コードが無い。0 にすると成功に見える。
+				this.emit("shell_execution_complete", {
+					exitCode: error.signal ? undefined : (error.exitCode ?? 0),
+					signalName: error.signal,
+				})
 			} else {
 				console.error(
 					`[ExecaTerminalProcess#run] shell execution error: ${error instanceof Error ? error.message : String(error)}`,

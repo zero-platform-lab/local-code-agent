@@ -1,11 +1,7 @@
-import { useCallback, useState, memo, useMemo } from "react"
-import { useEvent } from "react-use"
+import { useEffect, useState, memo, useMemo } from "react"
 import { t } from "i18next"
 import { ChevronDown, OctagonX } from "lucide-react"
 
-import { type ExtensionMessage, type CommandExecutionStatus, commandExecutionStatusSchema } from "@openai-agent/types"
-
-import { safeJsonParse } from "@agent/core"
 import { COMMAND_OUTPUT_STRING } from "@agent/combineCommandSequences"
 import { parseCommand } from "@agent/parse-command"
 
@@ -19,6 +15,7 @@ import CodeBlock from "@src/components/common/CodeBlock"
 
 import { CommandPatternSelector } from "./CommandPatternSelector"
 import { TerminalOutput } from "./TerminalOutput"
+import { useCommandExecutionState } from "./commandExecutionStatusStore"
 
 interface CommandPattern {
 	pattern: string
@@ -46,8 +43,8 @@ export const CommandExecution = ({ executionId, text, icon, title }: CommandExec
 	// If we aren't opening the VSCode terminal for this command then we default
 	// to expanding the command execution output.
 	const [isExpanded, setIsExpanded] = useState(terminalShellIntegrationDisabled)
-	const [streamingOutput, setStreamingOutput] = useState("")
-	const [status, setStatus] = useState<CommandExecutionStatus | null>(null)
+	// 通知は画面全体で覚えている。行が描かれる前に届いた通知も、描き直した後の通知も失わない。
+	const { status, output: streamingOutput, fellBack } = useCommandExecutionState(executionId)
 
 	// The command's output can either come from the text associated with the
 	// task message (this is the case for completed commands) or from the
@@ -109,41 +106,12 @@ export const CommandExecution = ({ executionId, text, icon, title }: CommandExec
 		})
 	}
 
-	const onMessage = useCallback(
-		(event: MessageEvent) => {
-			const message: ExtensionMessage = event.data
-
-			if (message.type === "commandExecutionStatus") {
-				const result = commandExecutionStatusSchema.safeParse(safeJsonParse(message.text, {}))
-
-				if (result.success) {
-					const data = result.data
-
-					if (data.executionId !== executionId) {
-						return
-					}
-
-					switch (data.status) {
-						case "started":
-							setStatus(data)
-							break
-						case "output":
-							setStreamingOutput(data.output)
-							break
-						case "fallback":
-							setIsExpanded(true)
-							break
-						default:
-							setStatus(data)
-							break
-					}
-				}
-			}
-		},
-		[executionId],
-	)
-
-	useEvent("message", onMessage)
+	// 実行の通知を受けたら、出力を開く（シェル統合が使えず、別の経路で実行し直したとき）
+	useEffect(() => {
+		if (fellBack) {
+			setIsExpanded(true)
+		}
+	}, [fellBack])
 
 	return (
 		<>

@@ -4,18 +4,15 @@ import React from "react"
 import { render, screen, fireEvent, act } from "@testing-library/react"
 
 import { CommandExecution } from "../CommandExecution"
+import { resetCommandExecutionStates } from "../commandExecutionStatusStore"
 import { ExtensionStateContext } from "../../../context/ExtensionStateContext"
 
-// Mock dependencies. The message handler is captured so tests can deliver extension messages.
-const messageHandlers = vi.hoisted(() => ({ current: [] as Array<(event: MessageEvent) => void> }))
+// 拡張からのメッセージは、本物と同じく window の message で届ける。
+const deliver = (data: unknown) => window.dispatchEvent(new MessageEvent("message", { data }))
 
-vi.mock("react-use", () => ({
-	useEvent: (name: string, handler: (event: MessageEvent) => void) => {
-		if (name === "message") {
-			messageHandlers.current = [handler]
-		}
-	},
-}))
+beforeEach(() => {
+	resetCommandExecutionStates()
+})
 
 import { vscode } from "../../../utils/vscode"
 
@@ -626,10 +623,7 @@ Output:
 		})
 	})
 	const sendStatus = (status: Record<string, unknown>) => {
-		for (const handler of messageHandlers.current) {
-			fireEvent.click(document.body) // flush any pending state before delivering
-			handler({ data: { type: "commandExecutionStatus", text: JSON.stringify(status) } } as MessageEvent)
-		}
+		deliver({ type: "commandExecutionStatus", text: JSON.stringify(status) })
 	}
 
 	it("shows the process id and an abort control while the command runs", () => {
@@ -683,8 +677,12 @@ Output:
 			</ExtensionStateWrapper>,
 		)
 
+		// 出力は閉じていても描かれるので、開いたかどうかは高さの制限（max-h-0）で見る
+		expect(document.querySelector(".max-h-0")).toBeInTheDocument()
+
 		act(() => sendStatus({ executionId: "test-1", status: "fallback" }))
 
+		expect(document.querySelector(".max-h-0")).not.toBeInTheDocument()
 		expect(screen.getByTestId("terminal-output")).toBeInTheDocument()
 	})
 
@@ -728,9 +726,7 @@ Output:
 		)
 
 		act(() => {
-			for (const handler of messageHandlers.current) {
-				handler({ data: { type: "commandExecutionStatus", text: "not json" } } as MessageEvent)
-			}
+			deliver({ type: "commandExecutionStatus", text: "not json" })
 		})
 
 		expect(screen.queryByText(/PID/)).not.toBeInTheDocument()
@@ -744,13 +740,44 @@ Output:
 		)
 
 		act(() => {
-			for (const handler of messageHandlers.current) {
-				handler({ data: { type: "somethingElse" } } as MessageEvent)
-			}
+			deliver({ type: "somethingElse" })
 		})
 
 		expect(screen.queryByText(/PID/)).not.toBeInTheDocument()
 	})
+	it("行が描かれる前に届いた started でも、PID と停止ボタンを出す", () => {
+		// 以前は行の部品が通知を受けていたので、描かれる前の通知は失われた（Windows の cmd.exe で
+		// バックグラウンドのコマンドを起動したとき、停止ボタンが出なかった）。
+		act(() => sendStatus({ executionId: "early-1", status: "started", pid: 777, command: "npm run dev" }))
+
+		render(
+			<ExtensionStateWrapper>
+				<CommandExecution executionId="early-1" text="npm run dev" />
+			</ExtensionStateWrapper>,
+		)
+
+		expect(screen.getByText("(PID: 777)")).toBeInTheDocument()
+		expect(document.querySelector(".lucide-octagon-x")).toBeInTheDocument()
+	})
+
+	it("行を描き直しても、PID と停止ボタンは残る", () => {
+		const first = render(
+			<ExtensionStateWrapper>
+				<CommandExecution executionId="remount-1" text="npm run dev" />
+			</ExtensionStateWrapper>,
+		)
+		act(() => sendStatus({ executionId: "remount-1", status: "started", pid: 778, command: "npm run dev" }))
+		first.unmount()
+
+		render(
+			<ExtensionStateWrapper>
+				<CommandExecution executionId="remount-1" text="npm run dev" />
+			</ExtensionStateWrapper>,
+		)
+
+		expect(screen.getByText("(PID: 778)")).toBeInTheDocument()
+	})
+
 	it("folds the output away and back with the chevron", () => {
 		render(
 			<ExtensionStateWrapper>

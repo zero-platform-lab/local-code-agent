@@ -36,6 +36,30 @@ describe("TerminalRegistry", () => {
 		)
 	})
 
+	describe("getIdleTaskTerminal", () => {
+		it("タスクの空いているターミナルを、cwd によらず返す。複数あれば最後に作ったもの", () => {
+			const first = TerminalRegistry.createTerminal("/w/a", "vscode")
+			const second = TerminalRegistry.createTerminal("/w/b", "vscode")
+			first.taskId = "idle-1"
+			second.taskId = "idle-1"
+
+			expect(TerminalRegistry.getIdleTaskTerminal("idle-1", "vscode")).toBe(second)
+		})
+
+		it("動いているターミナル・ほかのタスク・ほかの実行の方式のターミナルは返さない", () => {
+			const busy = TerminalRegistry.createTerminal("/w/a", "vscode")
+			busy.taskId = "idle-2"
+			busy.busy = true
+			const other = TerminalRegistry.createTerminal("/w/a", "vscode")
+			other.taskId = "idle-other"
+			const execa = TerminalRegistry.createTerminal("/w/a", "execa")
+			execa.taskId = "idle-2"
+
+			expect(TerminalRegistry.getIdleTaskTerminal("idle-2", "vscode")).toBeUndefined()
+			expect(TerminalRegistry.getIdleTaskTerminal("idle-2", "execa")).toBe(execa)
+		})
+	})
+
 	describe("createTerminal", () => {
 		it("creates terminal with PAGER set appropriately for platform", () => {
 			TerminalRegistry.createTerminal("/test/path", "vscode")
@@ -46,6 +70,8 @@ describe("TerminalRegistry", () => {
 				iconPath: expect.any(Object),
 				env: {
 					PAGER,
+					// git のページャ（less）の制御列が出力に残らないようにする
+					GIT_PAGER: "cat",
 					ROO_ACTIVE: "true",
 					VTE_VERSION: "0",
 				},
@@ -66,6 +92,7 @@ describe("TerminalRegistry", () => {
 					iconPath: expect.any(Object),
 					env: {
 						PAGER,
+						GIT_PAGER: "cat",
 						ROO_ACTIVE: "true",
 						PROMPT_COMMAND: "sleep 0.05",
 						VTE_VERSION: "0",

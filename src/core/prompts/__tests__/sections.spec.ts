@@ -50,6 +50,25 @@ describe("getCapabilitiesSection", () => {
 		expect(result).toContain("MCP servers")
 	})
 
+	it("既定（新しいシェルで実行）では、状態が引き継がれず、入力を待つコマンドに答えられないと伝える", () => {
+		const result = getCapabilitiesSection(cwd)
+
+		expect(result).toContain("Each command runs in a new shell process with no input")
+		expect(result).toContain("Shell state does not carry over between commands")
+		// 以前の誤った記述
+		expect(result).not.toContain("Interactive and long-running commands are allowed")
+		expect(result).not.toContain("carry over to later commands")
+	})
+
+	it("VS Code のターミナルで実行するなら、状態が引き継がれると伝える", () => {
+		const result = getCapabilitiesSection(cwd, undefined, false)
+
+		expect(result).toContain("Commands run in the user's VS Code terminal")
+		expect(result).toContain("carry over to later commands")
+		expect(result).not.toContain("Each command runs in a new shell process")
+		expect(result).not.toContain("Each command you execute is run in a new terminal instance")
+	})
+
 	it("excludes MCP reference when mcpHub is undefined", () => {
 		const result = getCapabilitiesSection(cwd, undefined)
 

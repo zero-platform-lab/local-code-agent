@@ -203,6 +203,15 @@ export class TerminalRegistry {
 	}
 
 	/**
+	 * タスクに割り当てた、空いているターミナルを返す。cwd は問わない。複数あれば、最後に作ったもの。
+	 */
+	public static getIdleTaskTerminal(taskId: string, provider: AgentTerminalProvider): AgentTerminal | undefined {
+		return [...this.getAllTerminals()]
+			.reverse()
+			.find((t) => !t.busy && t.taskId === taskId && t.provider === provider)
+	}
+
+	/**
 	 * Gets unretrieved output from a terminal process.
 	 *
 	 * @param id The terminal ID

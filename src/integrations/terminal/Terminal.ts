@@ -154,6 +154,9 @@ export class Terminal extends BaseTerminal {
 		const env: Record<string, string> = {
 			ROO_ACTIVE: "true",
 			PAGER: process.platform === "win32" ? "" : "cat",
+			// git はページャ（less）を起動し、出力に制御列が残っていた。"cat" は git が自分で
+			// ページャ無しとして扱うので、cat の無い Windows でも効く。
+			GIT_PAGER: "cat",
 
 			// VTE must be disabled because it prevents the prompt command from executing
 			// See https://wiki.gnome.org/Apps/Terminal/VTE

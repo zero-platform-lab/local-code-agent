@@ -32,9 +32,13 @@ describe("SYSTEM_PROMPT の呼び出し箇所", () => {
 		])
 	})
 
-	it.each(["autonomyMode", "allowedCommands"])("どちらも %s を設定として渡す", (name) => {
-		for (const { source } of callers) {
-			expect(source.match(new RegExp(`^\\s*${name},$`, "gm")) ?? []).toHaveLength(2)
-		}
-	})
+	// terminalShellIntegrationDisabled は、シェルの状態が引き継がれるかをモデルに伝えるのに使う。
+	it.each(["autonomyMode", "allowedCommands", "terminalShellIntegrationDisabled"])(
+		"どちらも %s を設定として渡す",
+		(name) => {
+			for (const { source } of callers) {
+				expect(source.match(new RegExp(`^\\s*${name},$`, "gm")) ?? []).toHaveLength(2)
+			}
+		},
+	)
 })

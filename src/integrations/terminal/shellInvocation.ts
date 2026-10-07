@@ -35,6 +35,19 @@ export function isCmd(shell: string): boolean {
 }
 
 /**
+ * `dir` へ移ってからコマンドを実行するための前置き。移れなければ、後ろのコマンドは実行しない。
+ */
+export function changeDirectoryPrefix(shell: string, dir: string): string {
+	if (isPowerShell(shell)) {
+		return `Set-Location -LiteralPath '${dir.replace(/'/g, "''")}' -ErrorAction Stop; `
+	}
+	if (isCmd(shell)) {
+		return `cd /d "${dir}" && `
+	}
+	return `cd '${dir.replace(/'/g, "'\\''")}' && `
+}
+
+/**
  * `shell` でコマンドを実行する形を決める。
  *
  * - PowerShell：`-Command` で渡す。`shell` の指定で渡すと、Node は PowerShell に `-c` を渡すが、

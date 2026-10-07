@@ -253,6 +253,37 @@ describe("SYSTEM_PROMPT", () => {
 		expect(prompt).toContain("Allowed command prefixes: `git`, `npm test`.")
 	})
 
+	it.each([
+		[undefined, "Each command runs in a new shell process"],
+		[true, "Each command runs in a new shell process"],
+		[false, "Commands run in the user's VS Code terminal"],
+	])(
+		"「インラインターミナルを使用」が %s なら、コマンドの実行のされ方をそのとおりに伝える",
+		async (disabled, expected) => {
+			const prompt = await SYSTEM_PROMPT(
+				mockContext,
+				"/test/path",
+				false,
+				undefined,
+				undefined,
+				"code",
+				undefined,
+				undefined,
+				experiments,
+				undefined,
+				undefined,
+				{
+					todoListEnabled: true,
+					useAgentRules: true,
+					newTaskRequireTodos: false,
+					terminalShellIntegrationDisabled: disabled,
+				},
+			)
+
+			expect(prompt).toContain(expected)
+		},
+	)
+
 	it("should include MCP server info when mcpHub is provided", async () => {
 		mockMcpHub = createMockMcpHub(true)
 

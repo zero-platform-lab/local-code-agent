@@ -40,6 +40,12 @@ vi.mock("vscode", () => {
 })
 
 vi.mock("../../config/ContextProxy")
+// 履歴の保管場所の準備は、ClineProvider を作ると裏で投げっぱなしに始まる。この試験の保管場所
+// （/test/storage）は作れないので、試験が終わった後に「mkdir '/test'」の誤りをログへ書き、vitest の
+// 後片付けと重なると EnvironmentTeardownError で CI が落ちていた。この試験は準備を確かめないので止める。
+vi.mock("../initializeTaskHistoryStore", () => ({
+	runTaskHistoryStoreInitialization: vi.fn().mockResolvedValue(undefined),
+}))
 vi.mock("../../../services/mcp/McpServerManager", () => ({
 	McpServerManager: {
 		getInstance: vi.fn().mockResolvedValue({

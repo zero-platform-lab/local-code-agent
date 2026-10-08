@@ -82,6 +82,11 @@ VS Code が拡張の通信に足す（設定 `http.systemCertificates`）。Wind
 - **proxy。** VS Code の proxy の自動解決（PAC やシステムの設定）は使えない。プロファイルの
   proxy の指定、VS Code の `http.proxy`、環境変数の順で決める（`FR-NET-15b`）
 
+**`.pfx` に CA が入っていれば、CA の欄は要らない。** Node は `pfx` の中の CA 証明書も信頼する。
+Windows の `Export-PfxCertificate` は、既定（`-ChainOption BuildChain`）で CA まで含めて書き出す。
+#143 で、CA を OS のストアにも CA の欄にも置かずに、CA を含む `.pfx` だけで通ることを確かめた。
+CA を含まない `.pfx`（`-ChainOption EndEntityCertOnly`）なら、OS のストアか CA の欄が要る。
+
 チャット・モデルの一覧・疎通の確認は、同じ指定（`proxyOverrideOf`）で接続する。画面が拡張へ
 送る値も 1 つの関数（`modelConnectionValues`）にまとめ、どれか 1 つだけ証明書なしで接続する
 ことを防ぐ。

@@ -73,13 +73,14 @@
 
 ## B. 設定
 
-### B1. プロバイダ設定（`provider-settings.ts` の `providerSettingsSchema`、28キー）
+### B1. プロバイダ設定（`provider-settings.ts` の `providerSettingsSchema`、32キー）
 
 - **核**: openAiApiKey, openAiBaseUrl, openAiModelId, openAiUseAzure, azureApiVersion,
   openAiUseResponsesApi, openAiStreamingEnabled, openAiHeaders, enableReasoningEffort,
   reasoningEffort, modelTemperature。
 - **核（フォークで追加）**: openAiReasoningWithTools（ツール併用時に reasoning_effort を送る）、
   openAiProxyMode / openAiProxyUrl（Model 単位の proxy）。
+  openAiTlsCaPath / openAiTlsCertPath / openAiTlsKeyPath / openAiTlsPassphrase（Model 単位の証明書）。
 - **補助**: includeMaxTokens, rateLimitSeconds, consecutiveMistakeLimit, todoListEnabled,
   webFetchEnabled, openAiCustomModelInfo。
 - **要精査**: apiProvider / apiModelId（単一プロバイダで形骸化していないか）、verbosity（送っているか）、

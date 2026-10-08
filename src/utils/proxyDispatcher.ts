@@ -16,10 +16,15 @@
 import * as vscode from "vscode"
 import { ProxyAgent, Agent, buildConnector, fetch as undiciFetch, type Dispatcher } from "undici"
 import { SocksClient } from "socks"
+import type { ConnectionOptions } from "tls"
+
+import { hasModelTls, loadTlsConnectOptions, modelTlsCacheKey, type ModelTlsFiles } from "./modelTls"
 
 // URL 単位でキャッシュする。単一エントリだと、SOCKS 経由のモデルと直結のモデルを
 // 交互に使うたびに dispatcher を作り直すことになる（接続プールも毎回捨てる）。
 const cached = new Map<string, Dispatcher>()
+// 証明書を読めずに作った dispatcher の、読めなかった理由（キャッシュの鍵ごと）
+const tlsBuildErrors = new Map<string, string>()
 
 /**
  * VS Code の `http.proxy` 設定と `HTTPS_PROXY` / `HTTP_PROXY` 環境変数から proxy URL を解決する。
@@ -62,17 +67,29 @@ function isSocksUrl(protocol: string): boolean {
 	return /^socks(4|4a|5|5h)?:$/i.test(protocol)
 }
 
+/** SOCKS のスキームから版を決める。socks4 / socks4a は 4、それ以外（socks / socks5 / socks5h）は 5。 */
+export function socksVersionOf(protocol: string): 4 | 5 {
+	return /^socks4/i.test(protocol) ? 4 : 5
+}
+
+/** SOCKS の proxy の URL から、接続先と認証を取り出す。ポートが無ければ SOCKS の既定の 1080。 */
+export function socksProxyOf(parsed: URL) {
+	return {
+		type: socksVersionOf(parsed.protocol),
+		host: parsed.hostname,
+		port: Number(parsed.port) || 1080,
+		userId: parsed.username ? decodeURIComponent(parsed.username) : undefined,
+		password: parsed.password ? decodeURIComponent(parsed.password) : undefined,
+	}
+}
+
 /**
  * SOCKS proxy 経由の undici Dispatcher を作る。undici の ProxyAgent は SOCKS 非対応
  * なので、`socks` で張った socket を undici の connector に渡して（必要なら TLS 化）返す。
  */
-export function buildSocksDispatcher(parsed: URL): Dispatcher {
-	const type: 4 | 5 = /^socks4/i.test(parsed.protocol) ? 4 : 5
-	const host = parsed.hostname
-	const port = Number(parsed.port) || 1080
-	const userId = parsed.username ? decodeURIComponent(parsed.username) : undefined
-	const password = parsed.password ? decodeURIComponent(parsed.password) : undefined
-	const undiciConnect = buildConnector({})
+export function buildSocksDispatcher(parsed: URL, tlsOptions: ConnectionOptions = {}): Dispatcher {
+	const { type, host, port, userId, password } = socksProxyOf(parsed)
+	const undiciConnect = buildConnector(tlsOptions as buildConnector.BuildOptions)
 
 	return new Agent({
 		/* v8 ignore start -- 実 SOCKS proxy と実ソケットが要るネットワーク境界。リクエスト時のみ
@@ -134,6 +151,7 @@ function buildDispatcher(url: string): Dispatcher | undefined {
 		return dispatcher
 	} catch (error) {
 		// URL 不正 / undici が使えない環境は proxy 無し扱い。ただし理由は捨てない。
+		/* v8 ignore next -- 到達不能: new URL・ProxyAgent・buildSocksDispatcher の例外は必ず Error。防御は残す */
 		lastBuildError = error instanceof Error ? error.message : String(error)
 		return undefined
 	}
@@ -159,6 +177,11 @@ export type ProxyResolution = {
 export type ProxyOverride = {
 	mode?: "inherit" | "direct" | "custom"
 	url?: string
+	/**
+	 * Model 単位の証明書（CA・クライアント証明書）。指定があれば、拡張が自分で接続を作る。
+	 * VS Code が差し替えた fetch には、クライアント証明書を渡す方法が無いため。
+	 */
+	tls?: ModelTlsFiles
 }
 
 /**
@@ -183,7 +206,9 @@ export function resolveEffectiveProxy(override?: ProxyOverride): ProxyResolution
 		// "custom" を選んだが URL 未入力。設定途中で通信を壊さないよう継承に落とす。
 	}
 
-	if (isVsCodeManagedProxy()) return { url: undefined, source: "vscode-managed" }
+	// 証明書を指定した Model は拡張が自分で接続を作るので、VS Code の proxy の解決（PAC やシステムの
+	// 設定）には委ねられない。http.proxy と環境変数だけを見る。
+	if (isVsCodeManagedProxy() && !hasModelTls(override?.tls)) return { url: undefined, source: "vscode-managed" }
 
 	const url = resolveProxyUrl()
 	if (!url) return { url: undefined, source: "none" }
@@ -202,13 +227,56 @@ export function resolveEffectiveProxy(override?: ProxyOverride): ProxyResolution
  */
 export function getProxyDispatcher(override?: ProxyOverride): Dispatcher | undefined {
 	const { url } = resolveEffectiveProxy(override)
+	if (override?.tls && hasModelTls(override.tls)) return buildTlsDispatcher(url, override.tls)
 	if (!url) return undefined
 	return buildDispatcher(url)
+}
+
+/**
+ * 証明書を指定した Model の dispatcher。proxy が無ければ直接、あれば proxy の先で TLS を張る。
+ *
+ * 証明書を読めなかったときは、**すべての接続を失敗させる dispatcher** を返す。undefined を返すと
+ * 呼び出し側は VS Code の fetch で証明書なしに接続し、サーバーに 403 で断られて、原因が分からなくなる。
+ */
+function buildTlsDispatcher(proxyUrl: string | undefined, files: ModelTlsFiles): Dispatcher {
+	const key = `tls|${proxyUrl ?? ""}|${modelTlsCacheKey(files)}`
+	const hit = cached.get(key)
+	if (hit) {
+		// 読めなかった証明書の dispatcher を使い回すときも、理由を診断に出す
+		lastBuildError = tlsBuildErrors.get(key)
+		return hit
+	}
+
+	let dispatcher: Dispatcher
+	try {
+		const tlsOptions = loadTlsConnectOptions(files)
+		if (!proxyUrl) {
+			dispatcher = new Agent({ connect: tlsOptions as buildConnector.BuildOptions })
+		} else {
+			const parsed = new URL(proxyUrl)
+			dispatcher = isSocksUrl(parsed.protocol)
+				? buildSocksDispatcher(parsed, tlsOptions)
+				: new ProxyAgent({ uri: proxyUrl, requestTls: tlsOptions as buildConnector.BuildOptions })
+		}
+		lastBuildError = undefined
+	} catch (error) {
+		/* v8 ignore next -- 到達不能: loadTlsConnectOptions・new URL・undici の例外は必ず Error。防御は残す */
+		const message = error instanceof Error ? error.message : String(error)
+		lastBuildError = message
+		tlsBuildErrors.set(key, message)
+		dispatcher = new Agent({
+			connect: (_opts, callback) => callback(new Error(message), null),
+		})
+	}
+
+	cached.set(key, dispatcher)
+	return dispatcher
 }
 
 /** テスト用にキャッシュを破棄する。 */
 export function _resetProxyDispatcherCache(): void {
 	cached.clear()
+	tlsBuildErrors.clear()
 	lastBuildError = undefined
 }
 

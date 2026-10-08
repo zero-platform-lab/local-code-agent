@@ -550,6 +550,16 @@
 			"blankIsDirect": "Leave blank to connect directly, bypassing any proxy."
 		}
 	},
+	"tls": {
+		"model": {
+			"title": "Certificates",
+			"description": "Set these when this model's endpoint requires its own CA or a shared client certificate. When set, the extension makes the connection itself (VS Code's automatic proxy resolution is not used; if you need a proxy, set it in \"Use a proxy for this model\" above).",
+			"caPath": "CA certificate file (e.g. ca.pem; added to the CAs the OS trusts)",
+			"certPath": "Client certificate file (.pfx / .p12, or .pem)",
+			"keyPath": "Private key file (for PEM; if empty, read from the client certificate file)",
+			"passphrase": "Passphrase for the private key (or .pfx)"
+		}
+	},
 	"advanced": {
 		"diff": {
 			"label": "Enable editing through diffs",

@@ -3,6 +3,8 @@ import OpenAI, { AzureOpenAI } from "openai"
 import type { Dispatcher } from "undici"
 
 import { getProxyDispatcher, fetchThrough, type ProxyOverride } from "../../utils/proxyDispatcher"
+import { hasModelTls } from "../../utils/modelTls"
+import { proxyOverrideOf } from "./proxyOverride"
 import { fetch as undiciFetch } from "undici"
 
 import {
@@ -84,16 +86,6 @@ function attachSentRequest(err: Error, req: object): Error {
 // TODO: Rename this to OpenAICompatibleHandler. Also, I think the
 // `OpenAINativeHandler` can subclass from this, since it's obviously
 // compatible with the OpenAI API. We can also rename it to `OpenAIHandler`.
-/**
- * API 設定プロファイルの proxy 指定を dispatcher 用の形へ落とす。
- *
- * 全体設定ではなくプロファイル側を見るのは、SOCKS 経由のモデルと直結のモデルが
- * 同一環境に混在するため。全体で 1 つしか持てないと、片方が必ず通らない。
- */
-function proxyOverrideOf(options: Pick<ApiHandlerOptions, "openAiProxyMode" | "openAiProxyUrl">): ProxyOverride {
-	return { mode: options.openAiProxyMode, url: options.openAiProxyUrl }
-}
-
 export class OpenAiHandler extends BaseProvider implements SingleCompletionHandler {
 	protected options: ApiHandlerOptions
 	protected client: OpenAI
@@ -1093,6 +1085,12 @@ export interface ApiConnectionTestDiagnostics {
 	proxyApplied: boolean
 	/** 適用されなかった場合の理由（構築失敗時のみ）。 */
 	proxyError?: string
+	/**
+	 * Model 単位の証明書（指定があるときだけ）。場所だけを載せ、パスワードは載せない。
+	 * 証明書を読めなかったときは、その理由を `error` に入れる。読めないまま接続すると、
+	 * 証明書なしで断られた（403 など）のか、証明書を読めなかったのかが区別できない。
+	 */
+	tls?: { caPath?: string; certPath?: string; keyPath?: string; error?: string }
 	elapsedMs: number
 	// HTTP 応答が来た場合
 	responseStatus?: number
@@ -1206,6 +1204,15 @@ function renderHumanReadable(d: ApiConnectionTestDiagnostics): string {
 	// 入れた環境で直結を選んだのか、単に未設定なのかが読めないと切り分けられない。
 	else if (d.proxyResolvedFrom === "profile-direct") lines.push(`Proxy: 使用しない（このモデルの設定で直結を指定）`)
 	else lines.push(`Proxy: (none)`)
+	if (d.tls) {
+		const parts = [
+			d.tls.caPath ? `CA=${d.tls.caPath}` : undefined,
+			d.tls.certPath ? `クライアント証明書=${d.tls.certPath}` : undefined,
+			d.tls.keyPath ? `秘密鍵=${d.tls.keyPath}` : undefined,
+		].filter(Boolean)
+		lines.push(`TLS: ${parts.join(" / ")}${d.tls.error ? "  ← ★証明書を使えません" : ""}`)
+		if (d.tls.error) lines.push(`  理由: ${d.tls.error}`)
+	}
 	if (d.responseStatus !== undefined) {
 		lines.push(`Response: HTTP ${d.responseStatus}`)
 		if (d.responseHeaders) {
@@ -1420,6 +1427,15 @@ export async function testOpenAiConnection(
 		proxyApplied: !!dispatcher,
 		proxyError:
 			proxyUrl && !dispatcher ? (getLastProxyDispatcherError() ?? "dispatcher を構築できなかった") : undefined,
+		tls:
+			proxy?.tls && hasModelTls(proxy.tls)
+				? {
+						caPath: proxy.tls.caPath?.trim() || undefined,
+						certPath: proxy.tls.certPath?.trim() || undefined,
+						keyPath: proxy.tls.keyPath?.trim() || undefined,
+						error: getLastProxyDispatcherError(),
+					}
+				: undefined,
 		elapsedMs: 0,
 		humanReadable: "",
 	}

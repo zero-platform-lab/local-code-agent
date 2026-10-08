@@ -18,6 +18,7 @@ import { Button, StandardTooltip } from "@src/components/ui"
 import { vscode } from "@src/utils/vscode"
 
 import { ModelProxySettingsControl } from "../ModelProxySettingsControl"
+import { ModelTlsSettingsControl, modelConnectionValues } from "../ModelTlsSettingsControl"
 import { convertHeadersToObject } from "../utils/headers"
 import { inputEventTransform, urlInputEventTransform, noTransform } from "../transforms"
 import { ModelPicker } from "../ModelPicker"
@@ -173,21 +174,11 @@ export const OpenAICompatible = ({
 				modelId: apiConfiguration?.openAiModelId,
 				useAzure: apiConfiguration?.openAiUseAzure,
 				azureApiVersion: apiConfiguration?.azureApiVersion,
-				// 接続テストは本番と同じ経路で叩かないと相性確認にならない。
-				openAiProxyMode: apiConfiguration?.openAiProxyMode,
-				openAiProxyUrl: apiConfiguration?.openAiProxyUrl,
+				// 接続テストは本番と同じ経路（proxy と証明書）で叩かないと相性確認にならない。
+				...modelConnectionValues(apiConfiguration),
 			},
 		})
-	}, [
-		apiConfiguration?.openAiBaseUrl,
-		apiConfiguration?.openAiApiKey,
-		apiConfiguration?.openAiModelId,
-		apiConfiguration?.openAiUseAzure,
-		apiConfiguration?.azureApiVersion,
-		apiConfiguration?.openAiProxyMode,
-		apiConfiguration?.openAiProxyUrl,
-		customHeaders,
-	])
+	}, [apiConfiguration, customHeaders])
 
 	return (
 		<>
@@ -309,6 +300,10 @@ export const OpenAICompatible = ({
 				</div>
 			</div>
 			<ModelProxySettingsControl
+				apiConfiguration={apiConfiguration}
+				setApiConfigurationField={setApiConfigurationField}
+			/>
+			<ModelTlsSettingsControl
 				apiConfiguration={apiConfiguration}
 				setApiConfigurationField={setApiConfigurationField}
 			/>

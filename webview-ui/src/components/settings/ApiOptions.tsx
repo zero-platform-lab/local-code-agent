@@ -22,6 +22,7 @@ import { WebFetchSettingsControl } from "./WebFetchSettingsControl"
 import { TemperatureControl } from "./TemperatureControl"
 import { RateLimitSecondsControl } from "./RateLimitSecondsControl"
 import { ConsecutiveMistakeLimitControl } from "./ConsecutiveMistakeLimitControl"
+import { modelConnectionValues } from "./ModelTlsSettingsControl"
 
 export interface ApiOptionsProps {
 	uriScheme: string | undefined
@@ -83,9 +84,8 @@ const ApiOptions = ({ apiConfiguration, setApiConfigurationField, errorMessage, 
 						apiKey: apiConfiguration?.openAiApiKey,
 						customHeaders: {},
 						openAiHeaders: customHeaders ?? {},
-						// モデル一覧もそのプロファイルの経路で取りに行く。
-						openAiProxyMode: apiConfiguration?.openAiProxyMode,
-						openAiProxyUrl: apiConfiguration?.openAiProxyUrl,
+						// モデル一覧もそのプロファイルの経路（proxy と証明書）で取りに行く。
+						...modelConnectionValues(apiConfiguration),
 					},
 				})
 			}
@@ -97,6 +97,10 @@ const ApiOptions = ({ apiConfiguration, setApiConfigurationField, errorMessage, 
 			apiConfiguration?.openAiApiKey,
 			apiConfiguration?.openAiProxyMode,
 			apiConfiguration?.openAiProxyUrl,
+			apiConfiguration?.openAiTlsCaPath,
+			apiConfiguration?.openAiTlsCertPath,
+			apiConfiguration?.openAiTlsKeyPath,
+			apiConfiguration?.openAiTlsPassphrase,
 			customHeaders,
 		],
 	)

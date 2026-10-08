@@ -14,7 +14,17 @@ import * as os from "os"
 import * as path from "path"
 import { promises as fs } from "fs"
 
-import { copyRipgrep, piiRuntimeBundle, ripgrepBundle } from "../esbuild.js"
+import { createHash } from "crypto"
+
+import {
+	bundleModelDir,
+	copyNerModel,
+	copyRipgrep,
+	NER_MODEL_FILES,
+	nerModelBundle,
+	piiRuntimeBundle,
+	ripgrepBundle,
+} from "../esbuild.js"
 
 const ROOT = path.resolve(__dirname, "../../../..")
 
@@ -143,5 +153,128 @@ describe("copyRipgrep", () => {
 		onEnd[0]!()
 
 		expect(await fs.readdir(path.join(distDir, "bin"))).toContain("rg")
+	})
+})
+
+describe("第 2 層のモデルの同梱", () => {
+	it.each(CONFIGS)("%s は nerModelBundle を使い、置き場所を環境変数から読む", async (config) => {
+		// 片方にだけ入れると、配った同梱版にモデルが入らない。
+		const source = await fs.readFile(path.join(ROOT, config), "utf8")
+
+		expect(source).toMatch(/\bnerModelBundle\(\{ distDir, modelDir: bundleModelDir\(process\.env\) \}\)/)
+		expect(source).toMatch(/\bnerModel\.plugin\b/)
+	})
+
+	it("同梱するファイルの一覧は、拡張が判定に使う一覧（REQUIRED_FILES）と同じ", async () => {
+		// 食い違うと、同梱したのに「欠けている」と判定され、第 2 層が動かない。
+		const source = await fs.readFile(path.join(ROOT, "src/services/pii/nerModel.ts"), "utf8")
+		const block = /export const REQUIRED_FILES = \[([\s\S]*?)\] as const/.exec(source)?.[1] ?? ""
+		const required = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1])
+
+		expect(required.length).toBeGreaterThan(0)
+		expect([...NER_MODEL_FILES]).toEqual(required)
+	})
+
+	it("置き場所は VSIX_WITH_MODEL から読む。空なら同梱しない", () => {
+		expect(bundleModelDir({ VSIX_WITH_MODEL: "/models/ner" })).toBe("/models/ner")
+		expect(bundleModelDir({ VSIX_WITH_MODEL: "" })).toBeUndefined()
+		expect(bundleModelDir({})).toBeUndefined()
+	})
+})
+
+describe("copyNerModel", () => {
+	let modelDir: string
+	let distDir: string
+	let log: ReturnType<typeof vi.spyOn>
+
+	const sha = (text: string) => createHash("sha256").update(text).digest("hex")
+
+	/** NER_MODEL_FILES を中身付きで置き、tar の展開と同じ形の SHA256SUMS を書く。 */
+	const writeModel = async (override: Record<string, string> = {}) => {
+		const lines: string[] = [`${sha("archive")}  ner-ja.tar.gz`]
+		for (const name of NER_MODEL_FILES) {
+			const content = `content of ${name}`
+			await fs.mkdir(path.dirname(path.join(modelDir, name)), { recursive: true })
+			await fs.writeFile(path.join(modelDir, name), override[name] ?? content)
+			lines.push(`${sha(content)}  ./${name}`)
+		}
+		await fs.writeFile(path.join(modelDir, "SHA256SUMS"), lines.join("\n") + "\n")
+	}
+
+	beforeEach(async () => {
+		modelDir = await fs.mkdtemp(path.join(os.tmpdir(), "ner-model-src-"))
+		distDir = await fs.mkdtemp(path.join(os.tmpdir(), "ner-model-dist-"))
+		log = vi.spyOn(console, "log").mockImplementation(() => {})
+	})
+
+	afterEach(async () => {
+		log.mockRestore()
+		await fs.rm(modelDir, { recursive: true, force: true })
+		await fs.rm(distDir, { recursive: true, force: true })
+	})
+
+	it("照合したうえで、要るファイルと SHA256SUMS を dist/ner-model へ写す", async () => {
+		await writeModel()
+		await fs.writeFile(path.join(modelDir, "sentencepiece.bpe.model"), "not needed")
+
+		copyNerModel(modelDir, distDir)
+
+		const dest = path.join(distDir, "ner-model")
+		for (const name of NER_MODEL_FILES) {
+			expect(await fs.readFile(path.join(dest, name), "utf8")).toBe(`content of ${name}`)
+		}
+		expect(await fs.readFile(path.join(dest, "SHA256SUMS"), "utf8")).toContain("./onnx/model_quantized.onnx")
+		// 要らないファイルは写さない
+		expect((await fs.readdir(dest)).sort()).toEqual(
+			["SHA256SUMS", "config.json", "onnx", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json"].sort(),
+		)
+	})
+
+	it("SHA256SUMS が無ければ同梱しない", () => {
+		expect(() => copyNerModel(modelDir, distDir)).toThrow(/SHA256SUMS が無い/)
+	})
+
+	it("中身が SHA256SUMS と合わなければ同梱しない", async () => {
+		await writeModel({ "onnx/model_quantized.onnx": "truncated" })
+
+		expect(() => copyNerModel(modelDir, distDir)).toThrow(/onnx\/model_quantized\.onnx が SHA256SUMS と合わない/)
+	})
+
+	it("ファイルが欠けていれば同梱しない", async () => {
+		await writeModel()
+		await fs.rm(path.join(modelDir, "tokenizer.json"))
+
+		expect(() => copyNerModel(modelDir, distDir)).toThrow(/tokenizer\.json が無い/)
+	})
+
+	it("SHA256SUMS に値が無いファイルがあれば同梱しない", async () => {
+		await writeModel()
+		const sums = await fs.readFile(path.join(modelDir, "SHA256SUMS"), "utf8")
+		await fs.writeFile(
+			path.join(modelDir, "SHA256SUMS"),
+			sums
+				.split("\n")
+				.filter((line) => !line.endsWith("config.json") || line.endsWith("tokenizer_config.json"))
+				.join("\n"),
+		)
+
+		expect(() => copyNerModel(modelDir, distDir)).toThrow(/SHA256SUMS に config\.json の値が無い/)
+	})
+
+	it("写す処理は、置き場所があるときだけ写す", async () => {
+		await writeModel()
+		const run = (dir?: string) => {
+			let onEnd: (() => void) | undefined
+			const bundle = nerModelBundle({ distDir, modelDir: dir })
+			bundle.plugin.setup({ onEnd: (fn) => (onEnd = fn) })
+			expect(bundle.plugin.name).toBe("copyNerModel")
+			onEnd?.()
+		}
+
+		run(undefined)
+		expect(await fs.readdir(distDir)).toEqual([])
+
+		run(modelDir)
+		expect(await fs.readdir(distDir)).toEqual(["ner-model"])
 	})
 })

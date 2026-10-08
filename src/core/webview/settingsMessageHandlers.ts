@@ -23,7 +23,7 @@ import { clearCopiedMarker, copySkillsToShared, removeCopiedSkills } from "../..
 import { DICTIONARY_HEADER, exportDictionary } from "../../services/pii/dictionaryEditor"
 import { defaultDictionaryPath, resolveDictionaryPath } from "../../services/pii/dictionary"
 import { fetchModel, resolveBase } from "../../services/pii/nerFetch"
-import { defaultModelDirectory, describeCheck, locateModel } from "../../services/pii/nerModel"
+import { defaultModelDirectory, describeCheck, locateModel, modelDirectoryFor } from "../../services/pii/nerModel"
 import { openFile } from "../../integrations/misc/open-file"
 import { sharedSkillsDir, skillSourcesBaseDir } from "../../services/skills/skillSourcePaths"
 
@@ -359,7 +359,8 @@ export const settingsMessageHandlers: Partial<Record<WebviewMessage["type"], Set
 		// **照合はしない。** 265 MB を読み直すことになり、画面を出すたびには実行できない。
 		const saved = provider.contextProxy.getValue("piiMasking")
 		const raw = typeof message.text === "string" ? message.text : saved?.properNouns?.modelPath
-		const directory = (raw && resolveDictionaryPath(raw)) || defaultModelDirectory()
+		// 判定と同じ順（指定 → 同梱のモデル → 既定の場所）で決める。同梱版では、同梱のモデルを返す。
+		const directory = modelDirectoryFor(raw ? resolveDictionaryPath(raw) : undefined)
 
 		await provider.postMessageToWebview({
 			type: "piiNerModelStatus",
@@ -376,6 +377,7 @@ export const settingsMessageHandlers: Partial<Record<WebviewMessage["type"], Set
 		// 意思である。空を falsy として保存済みへ落とすと、消したはずの古い場所へ
 		// 282 MB を取りに行き、拡張は既定の場所を見るので第 2 層は切のままになる。
 		const raw = typeof message.text === "string" ? message.text : masking?.properNouns?.modelPath
+		// 取ってくる先に、同梱のモデルの場所は使わない。拡張を入れた場所の中にあり、更新すると消える。
 		const directory = (raw && resolveDictionaryPath(raw)) || defaultModelDirectory()
 
 		// **取得先は設定に書いた人だけが持つ（`FR-PII-23h`）。** 直書きの取得先は持たない。

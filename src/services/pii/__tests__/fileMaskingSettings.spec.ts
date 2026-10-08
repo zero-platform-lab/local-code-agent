@@ -7,7 +7,8 @@ const model = vi.hoisted(() => ({
 vi.mock("../nerBackend", () => ({ loadBackend: model.load, detectWith: model.detect }))
 vi.mock("../nerModel", () => ({
 	hasNerRuntime: () => true,
-	defaultModelDirectory: () => "/tmp/default-ner",
+	// 本物と同じ順（指定 → 同梱 → 既定）。この試験では同梱は無い。
+	modelDirectoryFor: (resolved: string | undefined) => resolved || "/tmp/default-ner",
 	describeCheck: () => "missing model",
 }))
 

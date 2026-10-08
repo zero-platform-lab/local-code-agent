@@ -8,6 +8,10 @@ export {
 	copyRipgrep,
 	ripgrepBundle,
 	bundleTarget,
+	NER_MODEL_FILES,
+	copyNerModel,
+	nerModelBundle,
+	bundleModelDir,
 	setupLocaleWatcher,
 	generatePackageJson,
 } from "./esbuild.js"

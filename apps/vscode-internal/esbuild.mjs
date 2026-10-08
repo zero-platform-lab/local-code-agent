@@ -10,6 +10,8 @@ import {
 	piiRuntimeBundle,
 	ripgrepBundle,
 	bundleTarget,
+	nerModelBundle,
+	bundleModelDir,
 	generatePackageJson,
 } from "@openai-agent/build"
 
@@ -69,6 +71,8 @@ async function main() {
 	const pii = piiRuntimeBundle({ srcDir, distDir, target })
 	// 検索に使う ripgrep。リモートの VS Code Server には入っていないので、拡張に入れる。
 	const ripgrep = ripgrepBundle({ srcDir, distDir, target })
+	// 外へ出られない端末向けに、第 2 層のモデルを同梱する（`VSIX_WITH_MODEL`）。
+	const nerModel = nerModelBundle({ distDir, modelDir: bundleModelDir(process.env) })
 
 	console.log(`[${name}] srcDir: ${srcDir}`)
 	console.log(`[${name}] buildDir: ${buildDir}`)
@@ -175,6 +179,7 @@ async function main() {
 		},
 		pii.plugin,
 		ripgrep.plugin,
+		nerModel.plugin,
 		{
 			name: "copyLocales",
 			setup(build) {

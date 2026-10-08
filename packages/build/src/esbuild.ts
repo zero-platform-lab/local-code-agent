@@ -1,6 +1,7 @@
 import * as fs from "fs"
 import * as path from "path"
 import { execSync } from "child_process"
+import { createHash } from "crypto"
 import { createRequire } from "module"
 
 import { ViewsContainer, Views, Menus, Configuration, Keybindings, contributesSchema } from "./types.js"
@@ -545,6 +546,82 @@ export function ripgrepBundle(options: { srcDir: string; distDir: string; target
 			},
 		},
 	}
+}
+
+/**
+ * 第 2 層のモデルのうち、判定に要るファイル。拡張の側（`src/services/pii/nerModel.ts` の
+ * `REQUIRED_FILES`）と同じでなければならない。食い違うと、同梱したのに欠けていると判定される。
+ */
+export const NER_MODEL_FILES = [
+	"config.json",
+	"tokenizer.json",
+	"tokenizer_config.json",
+	"special_tokens_map.json",
+	"onnx/model_quantized.onnx",
+] as const
+
+/**
+ * 第 2 層のモデルを `dist/ner-model` へ写す。外へ出られない端末のための、モデルを入れた配布物用。
+ *
+ * **写す前に `SHA256SUMS` と照合する。** 欠けたり壊れたりしたモデルを同梱すると、入れた全員の
+ * 端末で、第 2 層が動かないか、静かに検出が甘くなる。合わなければ束ねること自体を失敗させる。
+ */
+export function copyNerModel(modelDir: string, distDir: string): void {
+	const sumsPath = path.join(modelDir, "SHA256SUMS")
+	if (!fs.existsSync(sumsPath)) {
+		throw new Error(`[copyNerModel] ${sumsPath} が無い。照合できないモデルは同梱しない`)
+	}
+
+	const sums = new Map<string, string>()
+	for (const line of fs.readFileSync(sumsPath, "utf8").split("\n")) {
+		const found = /^([0-9a-f]{64})\s+\*?\.?\/?(.+?)\s*$/.exec(line)
+		/* v8 ignore next -- 到達不能: 2 つのキャプチャは正規表現で必ず取れる。型のための既定値は残す */
+		if (found) sums.set(found[2] ?? "", found[1] ?? "")
+	}
+
+	const dest = path.join(distDir, "ner-model")
+	for (const name of NER_MODEL_FILES) {
+		const expected = sums.get(name)
+		if (!expected) {
+			throw new Error(`[copyNerModel] SHA256SUMS に ${name} の値が無い`)
+		}
+		const source = path.join(modelDir, name)
+		if (!fs.existsSync(source)) {
+			throw new Error(`[copyNerModel] ${source} が無い`)
+		}
+		const actual = createHash("sha256").update(fs.readFileSync(source)).digest("hex")
+		if (actual !== expected) {
+			throw new Error(`[copyNerModel] ${name} が SHA256SUMS と合わない（壊れているか、別の版）`)
+		}
+		fs.mkdirSync(path.dirname(path.join(dest, name)), { recursive: true })
+		fs.copyFileSync(source, path.join(dest, name))
+	}
+	fs.copyFileSync(sumsPath, path.join(dest, "SHA256SUMS"))
+
+	console.log(`[copyNerModel] Copied the NER model from ${modelDir} to ${dest}`)
+}
+
+/** モデルを入れるときだけ写す処理。置き場所が無ければ何もしない。 */
+export function nerModelBundle(options: { distDir: string; modelDir?: string }): {
+	plugin: { name: string; setup: (build: { onEnd: (fn: () => void) => void }) => void }
+} {
+	const { distDir, modelDir } = options
+
+	return {
+		plugin: {
+			name: "copyNerModel",
+			setup(build) {
+				build.onEnd(() => {
+					if (modelDir) copyNerModel(modelDir, distDir)
+				})
+			},
+		},
+	}
+}
+
+/** 同梱するモデルの置き場所を環境変数から読む。`vsce` が束ね直すので、環境変数で渡す。 */
+export function bundleModelDir(env: Record<string, string | undefined>): string | undefined {
+	return env.VSIX_WITH_MODEL || undefined
 }
 
 /** 配る先を引数と環境変数から読む。`vsce` が束ね直すので、環境変数も見る。 */

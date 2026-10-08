@@ -25,9 +25,14 @@ const declaredConfig = {
 	cwd: "/test/path",
 } as unknown as ServerConfig
 
-// Mock fs/promises before importing anything that uses it
-vi.mock("fs/promises", () => ({
-	default: {
+// Mock fs/promises before importing anything that uses it.
+//
+// **既定のエクスポートと名前付きのエクスポートは、同じ偽物を指す。** この試験は `import fs from`
+// （既定）の readFile に設定の中身を返させ、McpHub は `import * as fs`（名前付き）の readFile を使う。
+// 以前は両方を別々の vi.fn にしていたうえ、下で `vi.mock("fs/promises")` をもう一度呼んでいた。
+// どちらの模し方が効くかが実行のたびに変わり、McpHub が "{}" を読んで 35 件がまとめて失敗していた。
+vi.mock("fs/promises", () => {
+	const fns = {
 		access: vi.fn().mockResolvedValue(undefined),
 		writeFile: vi.fn().mockResolvedValue(undefined),
 		readFile: vi.fn().mockResolvedValue("{}"),
@@ -39,19 +44,9 @@ vi.mock("fs/promises", () => ({
 			}),
 		),
 		mkdir: vi.fn().mockResolvedValue(undefined),
-	},
-	access: vi.fn().mockResolvedValue(undefined),
-	writeFile: vi.fn().mockResolvedValue(undefined),
-	readFile: vi.fn().mockResolvedValue("{}"),
-	unlink: vi.fn().mockResolvedValue(undefined),
-	rename: vi.fn().mockResolvedValue(undefined),
-	lstat: vi.fn().mockImplementation(() =>
-		Promise.resolve({
-			isDirectory: () => true,
-		}),
-	),
-	mkdir: vi.fn().mockResolvedValue(undefined),
-}))
+	}
+	return { default: fns, ...fns }
+})
 
 // Mock safeWriteJson
 vi.mock("../../../utils/safeWriteJson", () => ({
@@ -87,7 +82,6 @@ vi.mock("vscode", () => ({
 		from: vi.fn(),
 	},
 }))
-vi.mock("fs/promises")
 vi.mock("../../../core/webview/ClineProvider")
 
 // Mock the MCP SDK modules

@@ -126,6 +126,22 @@ describe("TaskPiiMasker", () => {
 		expect(masker.restoreForDisplay("{{email-001}}")).toEqual({ text: "{{email-001}}", restored: [] })
 	})
 
+	it("戻したあとの文に含まれる元の値を返す（FR-PII-19b）", async () => {
+		const masker = new TaskPiiMasker({ enabled: true, kinds: ["email"] })
+		await masker.maskForRequest("", [message("taro@corp.example と hanako@corp.example")])
+
+		// ツールの引数は解釈した時点で戻してあるので、戻したあとの文から求める。
+		expect(masker.restoredValuesIn("taro@corp.example へ 2 回、taro@corp.example")).toEqual(["taro@corp.example"])
+		expect(masker.restoredValuesIn("{{email-002}} のまま")).toEqual([])
+	})
+
+	it("戻さない設定では、戻した値を返さない（FR-PII-19b）", async () => {
+		const masker = new TaskPiiMasker({ enabled: true, restore: false, kinds: ["email"] })
+		await masker.maskForRequest("", [message("taro@corp.example")])
+
+		expect(masker.restoredValuesIn("taro@corp.example")).toEqual([])
+	})
+
 	it("戻さない設定でも、明示的な操作なら戻す（FR-PII-20）", async () => {
 		const masker = new TaskPiiMasker({ enabled: true, restore: false, kinds: ["email"] })
 		await masker.maskForRequest("", [message("taro@corp.example")])

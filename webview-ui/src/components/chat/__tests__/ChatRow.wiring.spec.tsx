@@ -258,6 +258,29 @@ describe("ChatRow wiring", () => {
 			expect(markdown).toHaveAttribute("data-highlights", JSON.stringify(["鈴木一郎"]))
 			expect(markdown).toHaveAttribute("data-highlight-title", "chat:piiRestored")
 		})
+
+		it("タスク完了の文にも、戻した値の色を付ける", () => {
+			setState()
+			render(
+				<ChatRow
+					{...baseProps}
+					onHeightChange={vi.fn()}
+					message={
+						{
+							ts: 1,
+							type: "say",
+							say: "completion_result",
+							text: "鈴木一郎 visited",
+							piiRestored: ["鈴木一郎"],
+						} as ClineMessage
+					}
+				/>,
+			)
+
+			const markdown = screen.getByTestId("markdown")
+			expect(markdown).toHaveAttribute("data-highlights", JSON.stringify(["鈴木一郎"]))
+			expect(markdown).toHaveAttribute("data-highlight-title", "chat:piiRestored")
+		})
 	})
 
 	describe("height reporting", () => {

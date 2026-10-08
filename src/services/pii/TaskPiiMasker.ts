@@ -548,6 +548,18 @@ export class TaskPiiMasker {
 	}
 
 	/**
+	 * 伏せ字を戻したあとの文に含まれる、元の値（`FR-PII-19b`）。画面が色を付ける。
+	 *
+	 * ツールの引数は解釈した時点で戻してあり（`FR-PII-02a`）、何を戻したかが残らない。モデルには
+	 * 伏せ字しか送っていないので、戻したあとの文に元の値があれば、それは戻したものである。
+	 * 戻さない設定なら何も返さない。
+	 */
+	restoredValuesIn(text: string): string[] {
+		if (!this.restores) return []
+		return [...new Set(this.mapping.table.values())].filter((value) => text.includes(value))
+	}
+
+	/**
 	 * 利用者が明示的に戻す（`FR-PII-20`）。
 	 *
 	 * **設定に従わない。** 戻さない設定で進めて、最後にまとめて戻すのがこの操作の使い道

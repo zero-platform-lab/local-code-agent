@@ -46,6 +46,8 @@ export function makeMockTask(options: MakeMockTaskOptions = {}): Task {
 		// Common UI callbacks (vi.fn stubs)
 		ask: vi.fn().mockResolvedValue({ response: "yesButtonClicked", text: undefined, images: undefined }),
 		say: vi.fn().mockResolvedValue(undefined),
+		// 伏せ字を戻していない状態。戻した値を確かめる試験が差し替える。
+		restoredValuesIn: vi.fn().mockReturnValue([]),
 		sayAndCreateMissingParamError: vi.fn().mockResolvedValue("Missing parameter error"),
 		handleWebviewAskResponse: vi.fn(),
 

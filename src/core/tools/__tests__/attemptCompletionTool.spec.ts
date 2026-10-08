@@ -627,6 +627,25 @@ describe("attemptCompletionTool - 委譲/必須param/例外/partial", () => {
 		})
 	})
 
+	describe("伏せ字を戻した値（FR-PII-19b）", () => {
+		it("完了の文で戻した値を渡し、画面が色を付けられるようにする", async () => {
+			task.restoredValuesIn = vi.fn().mockReturnValue(["鈴木一郎"])
+
+			await attemptCompletionTool.execute(makeBlock("鈴木一郎さんに送った").params as any, task, makeCallbacks())
+
+			expect(task.restoredValuesIn).toHaveBeenCalledWith("鈴木一郎さんに送った")
+			expect(task.say).toHaveBeenCalledWith(
+				"completion_result",
+				"鈴木一郎さんに送った",
+				undefined,
+				false,
+				undefined,
+				undefined,
+				{ piiRestored: ["鈴木一郎"] },
+			)
+		})
+	})
+
 	describe("サブタスク委譲（parentTaskId あり）", () => {
 		it("status=active で承認 → 親へ委譲し TaskCompleted を emit（完了 ask は行わない）", async () => {
 			wireDelegation("active")
@@ -804,9 +823,13 @@ describe("attemptCompletionTool - 委譲/必須param/例外/partial", () => {
 				partial: true,
 			}
 
+			task.restoredValuesIn = vi.fn().mockReturnValue(["鈴木一郎"])
 			await attemptCompletionTool.handlePartial(task, block)
 
-			expect(task.say).toHaveBeenCalledWith("completion_result", "r", undefined, false)
+			expect(task.say).toHaveBeenCalledWith("completion_result", "r", undefined, false, undefined, undefined, {
+				piiRestored: ["鈴木一郎"],
+			})
+			expect(task.restoredValuesIn).toHaveBeenCalledWith("r")
 			expect(task.ask).toHaveBeenCalledWith("command", "npm test", true)
 		})
 
@@ -822,7 +845,9 @@ describe("attemptCompletionTool - 委譲/必須param/例外/partial", () => {
 
 			await attemptCompletionTool.handlePartial(task, block)
 
-			expect(task.say).toHaveBeenCalledWith("completion_result", "", undefined, false)
+			expect(task.say).toHaveBeenCalledWith("completion_result", "", undefined, false, undefined, undefined, {
+				piiRestored: [],
+			})
 			expect(task.ask).toHaveBeenCalledWith("command", "echo hi", true)
 		})
 
@@ -836,9 +861,21 @@ describe("attemptCompletionTool - 委譲/必須param/例外/partial", () => {
 				partial: true,
 			}
 
+			task.restoredValuesIn = vi.fn().mockReturnValue(["鈴木一郎"])
 			await attemptCompletionTool.handlePartial(task, block)
 
-			expect(task.say).toHaveBeenCalledWith("completion_result", "途中経過", undefined, true)
+			expect(task.say).toHaveBeenCalledWith(
+				"completion_result",
+				"途中経過",
+				undefined,
+				true,
+				undefined,
+				undefined,
+				{
+					piiRestored: ["鈴木一郎"],
+				},
+			)
+			expect(task.restoredValuesIn).toHaveBeenCalledWith("途中経過")
 			expect(task.ask).not.toHaveBeenCalled()
 		})
 
@@ -854,7 +891,10 @@ describe("attemptCompletionTool - 委譲/必須param/例外/partial", () => {
 
 			await attemptCompletionTool.handlePartial(task, block)
 
-			expect(task.say).toHaveBeenCalledWith("completion_result", "", undefined, true)
+			expect(task.say).toHaveBeenCalledWith("completion_result", "", undefined, true, undefined, undefined, {
+				piiRestored: [],
+			})
+			expect(task.restoredValuesIn).toHaveBeenCalledWith("")
 			expect(task.ask).not.toHaveBeenCalled()
 		})
 	})

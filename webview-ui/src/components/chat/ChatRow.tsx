@@ -1226,7 +1226,11 @@ export const ChatRowContent = ({
 								<OpenMarkdownPreviewButton markdown={message.text} />
 							</div>
 							<div>
-								<Markdown markdown={message.text} />
+								<Markdown
+									markdown={message.text}
+									highlights={message.piiRestored}
+									highlightTitle={t("chat:piiRestored")}
+								/>
 							</div>
 						</div>
 					)

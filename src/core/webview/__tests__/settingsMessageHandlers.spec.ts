@@ -50,8 +50,10 @@ const {
 	importSettingsWithFeedbackMock,
 	exportSettingsMock,
 	progressReportMock,
+	withProgressTitles,
 } = vi.hoisted(() => ({
 	progressReportMock: vi.fn(),
+	withProgressTitles: [] as string[],
 	getConfigurationMock: vi.fn(),
 	configUpdateMock: vi.fn(async (..._args: unknown[]) => undefined),
 	configGetMock: vi.fn((..._args: unknown[]): unknown => undefined),
@@ -91,8 +93,10 @@ vi.mock("vscode", () => ({
 		showInformationMessage: showInformationMessageMock,
 		showInputBox: showInputBoxMock,
 		// 進み具合の窓は、中の処理をそのまま実行するだけの偽物にする。
-		withProgress: (_options: unknown, run: (progress: { report: (v: unknown) => void }) => unknown) =>
-			run({ report: progressReportMock }),
+		withProgress: (options: { title: string }, run: (progress: { report: (v: unknown) => void }) => unknown) => {
+			withProgressTitles.push(options.title)
+			return run({ report: progressReportMock })
+		},
 	},
 	ConfigurationTarget: { Global: 1, Workspace: 2, WorkspaceFolder: 3 },
 	ProgressLocation: { Notification: 15 },
@@ -1280,6 +1284,7 @@ describe("固有名詞の検出のモデルの取得（FR-PII-23c）", () => {
 
 	beforeEach(() => {
 		fetchModelMock.mockReset()
+		withProgressTitles.length = 0
 		showErrorMessageMock.mockReset()
 		showInformationMessageMock.mockReset()
 	})
@@ -1340,6 +1345,18 @@ describe("固有名詞の検出のモデルの取得（FR-PII-23c）", () => {
 		await call("fetchPiiNerModel", h.provider, {})
 
 		expect(showErrorMessageMock.mock.calls[0][0]).toContain("切断")
+	})
+
+	it("取得の進み具合と失敗の通知に、置き先を出す（閉鎖環境で、どこへ置こうとしたかを切り分けられるように）", async () => {
+		fetchModelMock.mockRejectedValue(new Error("fetch failed"))
+		const h = setup({ storedValues: { piiMasking: { properNouns: { modelUrl: "https://例/v1" } } } })
+
+		await call("fetchPiiNerModel", h.provider, { text: "/w/models" } as never)
+
+		expect(withProgressTitles).toEqual(['common:pii.fetchingModel:{"path":"/w/models"}'])
+		expect(showErrorMessageMock.mock.calls[0][0]).toBe(
+			'common:pii.fetchFailed:{"path":"/w/models","error":"fetch failed"}',
+		)
 	})
 
 	it("取れなければ、その旨を出す", async () => {

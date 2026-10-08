@@ -397,7 +397,7 @@ export const settingsMessageHandlers: Partial<Record<WebviewMessage["type"], Set
 		const check = await vscode.window.withProgress(
 			{
 				location: vscode.ProgressLocation.Notification,
-				title: t("common:pii.fetchingModel"),
+				title: t("common:pii.fetchingModel", { path: directory }),
 				cancellable: false,
 			},
 			async (progress) => {
@@ -408,7 +408,10 @@ export const settingsMessageHandlers: Partial<Record<WebviewMessage["type"], Set
 					})
 				} catch (error) {
 					await vscode.window.showErrorMessage(
-						t("common:pii.fetchFailed", { error: error instanceof Error ? error.message : String(error) }),
+						t("common:pii.fetchFailed", {
+							path: directory,
+							error: error instanceof Error ? error.message : String(error),
+						}),
 					)
 					return undefined
 				}

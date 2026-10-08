@@ -86,7 +86,11 @@ export async function presentAssistantMessage(cline: PresentAssistantMessageClin
 				content = content.replace(/\s?<\/thinking>/g, "")
 			}
 
-			await cline.say("text", content, undefined, block.partial)
+			// 伏せ字を元の値へ戻して出し、戻した値に色を付ける（`FR-PII-19b`）。モデルに送る履歴は伏せ字のまま。
+			const shown = content ? cline.restoreForDisplay(content) : { text: content, restored: [] }
+			await cline.say("text", shown.text, undefined, block.partial, undefined, undefined, {
+				piiRestored: shown.restored,
+			})
 			break
 		}
 		case "tool_use": {

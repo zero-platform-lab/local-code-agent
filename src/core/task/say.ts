@@ -30,6 +30,8 @@ export interface SayDeps {
 
 export interface SayOptions {
 	isNonInteractive?: boolean
+	/** 表示のために伏せ字から戻した値（`FR-PII-19b`）。メッセージに載せ、画面が色を付ける。 */
+	piiRestored?: string[]
 }
 
 /**
@@ -72,6 +74,7 @@ export async function say(
 				lastMessage.images = images
 				lastMessage.partial = partial
 				lastMessage.progressStatus = progressStatus
+				lastMessage.piiRestored = restoredOf(options)
 				deps.host.updateClineMessage(lastMessage)
 			} else {
 				// This is a new partial message, so add it with partial state.
@@ -90,6 +93,7 @@ export async function say(
 					partial,
 					contextCondense,
 					contextTruncation,
+					piiRestored: restoredOf(options),
 				})
 			}
 		} else {
@@ -105,6 +109,7 @@ export async function say(
 				lastMessage.images = images
 				lastMessage.partial = false
 				lastMessage.progressStatus = progressStatus
+				lastMessage.piiRestored = restoredOf(options)
 
 				// Instead of streaming partialMessage events, we do a save
 				// and post like normal to persist to disk.
@@ -128,6 +133,7 @@ export async function say(
 					images,
 					contextCondense,
 					contextTruncation,
+					piiRestored: restoredOf(options),
 				})
 			}
 		}
@@ -152,6 +158,12 @@ export async function say(
 			checkpoint,
 			contextCondense,
 			contextTruncation,
+			piiRestored: restoredOf(options),
 		})
 	}
+}
+
+/** 戻した値が無ければ載せない（メッセージの形を、伏せ字を使わないときと同じに保つ）。 */
+function restoredOf(options: SayOptions): string[] | undefined {
+	return options.piiRestored && options.piiRestored.length > 0 ? options.piiRestored : undefined
 }

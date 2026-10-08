@@ -62,6 +62,8 @@ export interface PresentAssistantMessageCline {
 		progressStatus?: ToolProgressStatus,
 		isProtected?: boolean,
 	): Promise<{ response: ClineAskResponse; text?: string; images?: string[]; autoDenyReason?: AutoDenyReason }>
+	/** チャットに出すモデルの文の伏せ字を戻す（`FR-PII-19b`）。戻した値も返す。 */
+	restoreForDisplay(text: string): { text: string; restored: string[] }
 	say(
 		type: ClineSay,
 		text?: string,
@@ -69,7 +71,7 @@ export interface PresentAssistantMessageCline {
 		partial?: boolean,
 		checkpoint?: Record<string, unknown>,
 		progressStatus?: ToolProgressStatus,
-		options?: { isNonInteractive?: boolean },
+		options?: { isNonInteractive?: boolean; piiRestored?: string[] },
 		contextCondense?: ContextCondense,
 		contextTruncation?: ContextTruncation,
 	): Promise<undefined>

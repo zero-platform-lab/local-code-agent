@@ -1085,7 +1085,12 @@ export const ChatRowContent = ({
 								className="absolute top-0 right-0 z-10"
 							/>
 							<div>
-								<Markdown markdown={message.text} partial={message.partial} />
+								<Markdown
+									markdown={message.text}
+									partial={message.partial}
+									highlights={message.piiRestored}
+									highlightTitle={t("chat:piiRestored")}
+								/>
 								{message.images && message.images.length > 0 && (
 									<div style={{ marginTop: "10px" }}>
 										{message.images.map((image, index) => (

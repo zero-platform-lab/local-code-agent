@@ -462,5 +462,6 @@
 	"fileMapping": {
 		"on": "File mapping: on (masking for files that are read is saved)",
 		"off": "File mapping: off (nothing is saved)"
-	}
+	},
+	"piiRestored": "Sent to the model as a placeholder and restored to the original value for display"
 }

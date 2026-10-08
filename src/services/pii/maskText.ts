@@ -275,9 +275,24 @@ export function maskText(text: string, options: MaskOptions = {}): MaskResult {
  * それを別の値へ置き換えると、書いていないものが混ざる。
  */
 export function unmaskText(text: string, table: ReadonlyMap<string, string>): string {
-	if (table.size === 0) return text
+	return unmaskTextWithValues(text, table).text
+}
 
-	return text.replace(PLACEHOLDER, (whole) => table.get(whole) ?? whole)
+/** 伏せ字を戻し、戻した値も返す（重複を除き、現れた順）。画面で色を付けるために使う。 */
+export function unmaskTextWithValues(
+	text: string,
+	table: ReadonlyMap<string, string>,
+): { text: string; values: string[] } {
+	if (table.size === 0) return { text, values: [] }
+
+	const values = new Set<string>()
+	const restored = text.replace(PLACEHOLDER, (whole) => {
+		const value = table.get(whole)
+		if (value === undefined) return whole
+		values.add(value)
+		return value
+	})
+	return { text: restored, values: [...values] }
 }
 
 /** 件数の合計。0 件のまま進んでいれば、設定が効いていないことに気づける（`FR-PII-01c`）。 */

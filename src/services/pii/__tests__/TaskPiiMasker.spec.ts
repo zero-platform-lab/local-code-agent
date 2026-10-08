@@ -109,6 +109,23 @@ describe("TaskPiiMasker", () => {
 		expect(masker.unmask("{{email-001}}")).toBe("{{email-001}}")
 	})
 
+	it("チャットに出す文の伏せ字を戻し、戻した値を返す（FR-PII-19b）", async () => {
+		const masker = new TaskPiiMasker({ enabled: true, kinds: ["email"] })
+		await masker.maskForRequest("", [message("taro@corp.example")])
+
+		expect(masker.restoreForDisplay("mail {{email-001}} / {{email-001}} / {{email-009}}")).toEqual({
+			text: "mail taro@corp.example / taro@corp.example / {{email-009}}",
+			restored: ["taro@corp.example"],
+		})
+	})
+
+	it("戻さない設定では、チャットの表示も伏せ字のまま（FR-PII-19b）", async () => {
+		const masker = new TaskPiiMasker({ enabled: true, restore: false, kinds: ["email"] })
+		await masker.maskForRequest("", [message("taro@corp.example")])
+
+		expect(masker.restoreForDisplay("{{email-001}}")).toEqual({ text: "{{email-001}}", restored: [] })
+	})
+
 	it("戻さない設定でも、明示的な操作なら戻す（FR-PII-20）", async () => {
 		const masker = new TaskPiiMasker({ enabled: true, restore: false, kinds: ["email"] })
 		await masker.maskForRequest("", [message("taro@corp.example")])

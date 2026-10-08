@@ -127,3 +127,55 @@ describe("say", () => {
 		expect(askState.lastMessageTs).toBeUndefined()
 	})
 })
+
+describe("say — 伏せ字から戻した値（FR-PII-19b）", () => {
+	it("新しいメッセージに、戻した値を載せる（partial でない）", async () => {
+		const { host } = makeHost()
+
+		await say({ host } as never, "text", "鈴木一郎", undefined, undefined, undefined, undefined, {
+			piiRestored: ["鈴木一郎"],
+		})
+
+		expect(host.addToClineMessages).toHaveBeenCalledWith(expect.objectContaining({ piiRestored: ["鈴木一郎"] }))
+	})
+
+	it("新しい partial のメッセージにも載せる", async () => {
+		const { host } = makeHost()
+
+		await say({ host } as never, "text", "鈴木", undefined, true, undefined, undefined, { piiRestored: ["鈴木"] })
+
+		expect(host.addToClineMessages).toHaveBeenCalledWith(
+			expect.objectContaining({ partial: true, piiRestored: ["鈴木"] }),
+		)
+	})
+
+	it("partial を更新するとき・完成版にするときも、戻した値を差し替える", async () => {
+		const { host } = makeHost({ clineMessages: [partial("text")] })
+
+		await say({ host } as never, "text", "鈴木一", undefined, true, undefined, undefined, {
+			piiRestored: ["鈴木一"],
+		})
+		expect(host.messageStore.clineMessages[0].piiRestored).toEqual(["鈴木一"])
+
+		await say({ host } as never, "text", "鈴木一郎", undefined, false, undefined, undefined, {
+			piiRestored: ["鈴木一郎"],
+		})
+		expect(host.messageStore.clineMessages[0].piiRestored).toEqual(["鈴木一郎"])
+	})
+
+	it("partial でないメッセージを完成版にするとき、戻した値が無ければ消す", async () => {
+		const { host } = makeHost({ clineMessages: [{ ...partial("text"), piiRestored: ["古い"] } as ClineMessage] })
+
+		await say({ host } as never, "text", "plain", undefined, false)
+
+		expect(host.messageStore.clineMessages[0].piiRestored).toBeUndefined()
+	})
+
+	it("戻した値が無ければ、メッセージに項目を作らない（伏せ字を使わないときと同じ形）", async () => {
+		const { host } = makeHost()
+
+		await say({ host } as never, "text", "plain", undefined, undefined, undefined, undefined, { piiRestored: [] })
+
+		expect(host.addToClineMessages.mock.calls[0][0]).not.toHaveProperty("piiRestored", expect.anything())
+	})
+})

@@ -529,6 +529,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		progressStatus?: ToolProgressStatus,
 		options: {
 			isNonInteractive?: boolean
+			piiRestored?: string[]
 		} = {},
 		contextCondense?: ContextCondense,
 		contextTruncation?: ContextTruncation,
@@ -638,6 +639,11 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 	/** 伏せ字を元の値へ戻す（`FR-PII-02a`）。ツールの引数を解釈する手前で実行する。 */
 	public unmask(text: string): string {
 		return this.piiMasker.unmask(text)
+	}
+
+	/** チャットに出すモデルの文の伏せ字を戻す（`FR-PII-19b`）。戻した値も返す。 */
+	public restoreForDisplay(text: string): { text: string; restored: string[] } {
+		return this.piiMasker.restoreForDisplay(text)
 	}
 
 	/** 利用者が明示的に戻す（`FR-PII-20`）。設定に従わない。 */

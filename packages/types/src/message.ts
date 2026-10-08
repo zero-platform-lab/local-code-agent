@@ -269,6 +269,11 @@ export const clineMessageSchema = z.object({
 	 */
 	contextTruncation: contextTruncationSchema.optional(),
 	isProtected: z.boolean().optional(),
+	/**
+	 * 表示のために伏せ字から元の値へ戻した値（`FR-PII-19b`）。画面はここに挙がった値に色を付け、
+	 * モデルには伏せ字で送ったことを利用者へ示す。
+	 */
+	piiRestored: z.array(z.string()).optional(),
 	// 現在の producer は "openai" のみ。"anthropic" は過去のタスク履歴が持ちうるため
 	// パース互換のために受け付ける（新規に書かれることはない）。
 	apiProtocol: z.union([z.literal("openai"), z.literal("anthropic")]).optional(),

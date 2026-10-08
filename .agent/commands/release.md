@@ -137,6 +137,26 @@ pnpm vsix                 # bin/openai-agent-X.Y.Z.vsix が出ること
 pnpm sbom                 # bin/openai-agent-X.Y.Z.sbom.cdx.json が出ること
 ```
 
+### モデルを同梱した配布物（`-with-model`）
+
+外へ出られない端末のために、第 2 層のモデルを同梱した Linux 用と Windows 用も作る
+（要件 `FR-PII-23j`）。モデルは拡張と別のタグ（`model-ner-ja-v1`）から取って展開する。
+
+```bash
+mkdir -p /tmp/ner && cd /tmp/ner
+gh release download model-ner-ja-v1 -R zero-platform-lab/local-code-agent -p ner-ja.tar.gz -p SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS   # 書庫（ner-ja.tar.gz）を照合する
+tar xzf ner-ja.tar.gz && cp SHA256SUMS ner-ja/   # 展開すると ner-ja/ の下に並ぶ。照合の値も一緒に置く
+cd -  # リポジトリへ戻る
+(cd src && pnpm exec node package-vsix.mjs linux-x64 win32-x64 --with-model=/tmp/ner/ner-ja)  # pnpm exec で vsce などを PATH に入れる
+# bin/openai-agent-linux-x64-with-model-X.Y.Z.vsix と bin/openai-agent-win32-x64-with-model-X.Y.Z.vsix が出ること
+```
+
+束ね方（`copyNerModel`）が `SHA256SUMS` と照合してから写す。合わなければ失敗する。
+**`pnpm vsix` と `pnpm sbom` の後に作る。** 同梱版を作ると `dist/` にモデルが残るので、
+その後に同梱しない版を作り直す場合は `pnpm vsix` からやり直す（束ね方が `dist/` を消してから作る）。
+SBOM は同梱しない版から作ったもので足りる（モデルはコードではない）。
+
 **SBOM は `.vsix` に実際に入ったモジュールから作る。** この拡張は
 `vsce package --no-dependencies` で梱包し、`.vscodeignore` が node_modules を全除外する
 ため、配布物に入るのは esbuild が束ねた `dist/` と vite が束ねた
@@ -159,6 +179,8 @@ gh release create vX.Y.Z \
   --prerelease \                       # ベータ版なら必須
   --notes "..." \
   bin/openai-agent-X.Y.Z.vsix \
+  bin/openai-agent-linux-x64-X.Y.Z.vsix bin/openai-agent-win32-x64-X.Y.Z.vsix \
+  bin/openai-agent-linux-x64-with-model-X.Y.Z.vsix bin/openai-agent-win32-x64-with-model-X.Y.Z.vsix \
   bin/openai-agent-X.Y.Z.sbom.cdx.json
 ```
 

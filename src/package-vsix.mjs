@@ -12,21 +12,35 @@
 // 取り違えが黙って通る。
 
 import { spawnSync } from "child_process"
-import { existsSync, readdirSync } from "fs"
+import { existsSync, readFileSync, readdirSync } from "fs"
 import path from "path"
 import { fileURLToPath } from "url"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
 const publish = process.argv.includes("--publish")
+
+// **第 2 層のモデルを同梱する（`--with-model=<展開したモデルの置き場所>`）。** 外へ出られない
+// 端末のための配布物。モデルは約 300 MB（VSIX で約 215 MB 増える）ので、同梱しない版と
+// 分けて作り、名前の末尾に `-with-model` を付ける。照合は束ね方（`copyNerModel`）が行う。
+const withModelArg = process.argv.find((one) => one.startsWith("--with-model="))
+const modelDir = withModelArg ? path.resolve(withModelArg.slice("--with-model=".length)) : undefined
 const targets = process.argv.filter((one) => one === "universal" || /^[a-z0-9]+-[a-z0-9]+$/.test(one))
 
 // **platform を指さない作り方を許さない。**
 //
 // 指さないと、いま動いている機械の native だけが入る。ほかの platform で入れた人は、
 // 第 2 層が黙って動かない（例外は `TaskPiiMasker` が握るので、画面には何も出ない）。
+if (modelDir && (publish || targets.includes("universal"))) {
+	// universal には native が入らず、第 2 層が動かない。店にも出さない（社内の配布物）。
+	console.error("--with-model は platform を指した配布物にだけ使える（universal と --publish には使えない）。")
+	process.exit(1)
+}
+
 if (targets.length === 0) {
-	console.error("使い方: node package-vsix.mjs <platform>-<arch> [<platform>-<arch> …] [--publish]")
+	console.error(
+		"使い方: node package-vsix.mjs <platform>-<arch> [<platform>-<arch> …] [--publish] [--with-model=<モデルの置き場所>]",
+	)
 	console.error("第 2 層の native を含むため、platform を指さずには作れない。")
 	process.exit(1)
 }
@@ -63,7 +77,7 @@ function run(command, args, env) {
 
 function buildOne(target) {
 	// 束ね直しにも届くよう、環境変数でも渡す（`vsce` が `vscode:prepublish` を実行し直す）。
-	const env = { ...process.env, VSIX_TARGET: target }
+	const env = { ...process.env, VSIX_TARGET: target, ...(modelDir ? { VSIX_WITH_MODEL: modelDir } : {}) }
 
 	run("pnpm", ["bundle", "--production", `--target=${target}`], env)
 
@@ -85,7 +99,9 @@ function buildOne(target) {
 		run("vsce", ["publish", "--no-dependencies", ...forTarget], env)
 		run("ovsx", ["publish", "--no-dependencies", ...forTarget], env)
 	} else {
-		run("vsce", ["package", "--no-dependencies", ...forTarget, "--out", "../bin"], env)
+		const version = JSON.parse(readFileSync(path.join(here, "package.json"), "utf8")).version
+		const out = modelDir ? `../bin/openai-agent-${target}-with-model-${version}.vsix` : "../bin"
+		run("vsce", ["package", "--no-dependencies", ...forTarget, "--out", out], env)
 	}
 
 	// `universal` には native が入らない。確かめる対象が無い。
@@ -131,4 +147,17 @@ function buildOne(target) {
 	}
 
 	console.log(`確認: ${target} の ripgrep（${rgName}）が入っている。`)
+
+	// **モデルを入れたつもりで入っていない、を防ぐ。** 束ね直しで消えていないかを写した実物から見る。
+	if (modelDir) {
+		const bundled = path.join(here, "dist", "ner-model")
+		if (
+			!existsSync(path.join(bundled, "SHA256SUMS")) ||
+			!existsSync(path.join(bundled, "onnx", "model_quantized.onnx"))
+		) {
+			console.error(`\n${bundled} に第 2 層のモデルが入っていない。`)
+			process.exit(1)
+		}
+		console.log(`確認: 第 2 層のモデルを同梱した（${bundled}）。`)
+	}
 }

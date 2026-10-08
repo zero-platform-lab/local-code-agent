@@ -72,8 +72,8 @@
 
 | 対象                   | 件数 | 一次ソース                                                            |
 | ---------------------- | ---- | --------------------------------------------------------------------- |
-| 要件                   | 453  | `docs/requirements.md` の 3 章                                        |
-| 機能要件               | 399  | 同上                                                                  |
+| 要件                   | 458  | `docs/requirements.md` の 3 章                                        |
+| 機能要件               | 404  | 同上                                                                  |
 | 非機能要件             | 54   | 同上                                                                  |
 | 機能仕様               | 20   | `docs/features/`                                                      |
 | 品質ゲートの段         | 9    | `scripts/ci-local.sh` の `run_step`（`--strict` の install を除く）   |
@@ -83,7 +83,7 @@
 | 役割モード             | 2    | `packages/types/src/mode.ts` の `DEFAULT_MODES`                       |
 | 自律モード             | 5    | `packages/types/src/autonomy.ts` の `autonomyModes`                   |
 | 既定で拒否するコマンド | 18   | `packages/types/src/autonomy.ts` の `DEFAULT_DENIED_COMMANDS`         |
-| プロバイダ設定のキー   | 28   | `packages/types/src/provider-settings.ts` の `providerSettingsSchema` |
+| プロバイダ設定のキー   | 32   | `packages/types/src/provider-settings.ts` の `providerSettingsSchema` |
 | グローバル設定のキー   | 73   | `packages/types/src/global-settings.ts`                               |
 | VS Code の設定のキー   | 17   | `src/package.json` の `contributes.configuration`                     |
 | コマンド               | 30   | `src/package.json` の `contributes.commands`                          |

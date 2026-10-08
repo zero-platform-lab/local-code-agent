@@ -474,6 +474,16 @@
 			"blankIsDirect": "空欄にすると proxy を使わず直結します。"
 		}
 	},
+	"tls": {
+		"model": {
+			"title": "証明書",
+			"description": "このモデルの接続先が、専用の CA や共有のクライアント証明書を求めるときに指定します。指定すると、拡張が自分で接続します（VS Code の proxy の自動解決は使いません。proxy が要る場合は、上の「このモデル専用の Proxy」で指定してください）。",
+			"caPath": "CA 証明書のファイル（ca.pem など。OS が信頼する CA に足します）",
+			"certPath": "クライアント証明書のファイル（.pfx / .p12、または .pem）",
+			"keyPath": "秘密鍵のファイル（PEM のとき。空欄ならクライアント証明書のファイルから読みます）",
+			"passphrase": "秘密鍵（または .pfx）のパスワード"
+		}
+	},
 	"advanced": {
 		"diff": {
 			"label": "diff経由の編集を有効化",

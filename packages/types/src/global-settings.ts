@@ -417,6 +417,7 @@ export type AgentSettings = GlobalSettings & ProviderSettings
  */
 export const SECRET_STATE_KEYS = [
 	"openAiApiKey",
+	"openAiTlsPassphrase",
 	"codeIndexQdrantApiKey",
 	"codebaseIndexOpenAiCompatibleApiKey",
 ] as const

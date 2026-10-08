@@ -34,6 +34,24 @@ import i18n from "../../../i18n/setup"
  *   throw handleProviderError(error, "Anthropic", { messagePrefix: "streaming" })
  * }
  */
+/**
+ * cause をたどり、いちばん奥の原因を「コード 文」の形で返す。cause が無ければ undefined。
+ * たどるのは 5 段まで（循環した cause で止まらないため）。
+ */
+export function describeCause(error: Error): string | undefined {
+	let current: unknown = (error as { cause?: unknown }).cause
+	let code: string | undefined
+	let message: string | undefined
+	for (let depth = 0; depth < 5 && current; depth++) {
+		const c = current as { code?: unknown; message?: unknown; cause?: unknown }
+		if (typeof c.code === "string") code = c.code
+		if (typeof c.message === "string" && c.message) message = c.message
+		current = c.cause
+	}
+	const parts = [code, message].filter(Boolean)
+	return parts.length > 0 ? parts.join(" ") : undefined
+}
+
 export function handleProviderError(
 	error: unknown,
 	providerName: string,
@@ -48,7 +66,11 @@ export function handleProviderError(
 
 	if (error instanceof Error) {
 		const anyErr = error as any
-		const msg = anyErr?.error?.metadata?.raw || error.message || ""
+		const cause = describeCause(error)
+		const raw = anyErr?.error?.metadata?.raw || error.message || ""
+		// 接続の失敗は、SDK が "Connection error." にまとめ、本当の原因を cause の奥にしまう。証明書の
+		// 検証の失敗（SELF_SIGNED_CERT_IN_CHAIN など）も同じ文になり、何が悪いかが分からなかった。
+		const msg = cause && !raw.includes(cause) ? `${raw} (cause: ${cause})` : raw
 
 		// Log the original error details for debugging
 		console.error(`[${providerName}] API error:`, {

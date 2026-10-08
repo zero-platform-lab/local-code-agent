@@ -3,6 +3,7 @@ import * as vscode from "vscode"
 import { type WebviewMessage } from "@openai-agent/types"
 
 import { getOpenAiModels } from "../../api/providers/openai"
+import { proxyOverrideOf } from "../../api/providers/proxyOverride"
 import { t } from "../../i18n"
 
 import { generateSystemPrompt } from "./generateSystemPrompt"
@@ -32,7 +33,7 @@ export const promptMessageHandlers: Partial<Record<WebviewMessage["type"], Promp
 			message.values.baseUrl,
 			message.values.apiKey,
 			message.values.openAiHeaders,
-			{ mode: message.values.openAiProxyMode, url: message.values.openAiProxyUrl },
+			proxyOverrideOf(message.values),
 		)
 
 		provider.postMessageToWebview({ type: "openAiModels", openAiModels })

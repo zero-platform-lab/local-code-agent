@@ -472,6 +472,40 @@ describe("ApiOptions", () => {
 			}
 		})
 
+		it("モデルの一覧も、チャットと同じ証明書の値を送って取りに行く", async () => {
+			vi.useFakeTimers()
+
+			try {
+				renderApiOptions({
+					apiConfiguration: {
+						apiProvider: "openai",
+						openAiBaseUrl: "https://x/v1",
+						openAiApiKey: "k",
+						openAiTlsCaPath: "/certs/ca.pem",
+						openAiTlsCertPath: "/certs/client.pem",
+						openAiTlsKeyPath: "/certs/client.key",
+					},
+				})
+
+				await act(async () => {
+					vi.advanceTimersByTime(300)
+				})
+
+				expect(vscode.postMessage).toHaveBeenCalledWith(
+					expect.objectContaining({
+						type: "requestOpenAiModels",
+						values: expect.objectContaining({
+							openAiTlsCaPath: "/certs/ca.pem",
+							openAiTlsCertPath: "/certs/client.pem",
+							openAiTlsKeyPath: "/certs/client.key",
+						}),
+					}),
+				)
+			} finally {
+				vi.useRealTimers()
+			}
+		})
+
 		it("keeps the custom headers in step with the saved configuration", async () => {
 			vi.useFakeTimers()
 			const setApiConfigurationField = vi.fn()

@@ -165,6 +165,29 @@ describe("OpenAICompatible wiring", () => {
 			expect(screen.queryByTestId("test-connection-diagnostics")).not.toBeInTheDocument()
 		})
 
+		it("接続テストは、チャットと同じ proxy と証明書の値を送る", () => {
+			renderProvider({
+				openAiBaseUrl: "https://example.test/v1",
+				openAiModelId: "gpt-4o-mini",
+				openAiProxyMode: "direct",
+				openAiTlsCaPath: "C:/certs/ca.pem",
+				openAiTlsCertPath: "C:/certs/client.pfx",
+				openAiTlsPassphrase: "pw",
+			})
+
+			fireEvent.click(screen.getByTestId("test-connection-button"))
+
+			expect(vscode.postMessage).toHaveBeenCalledWith({
+				type: "testApiConnection",
+				values: expect.objectContaining({
+					openAiProxyMode: "direct",
+					openAiTlsCaPath: "C:/certs/ca.pem",
+					openAiTlsCertPath: "C:/certs/client.pfx",
+					openAiTlsPassphrase: "pw",
+				}),
+			})
+		})
+
 		it("reports a failure with its diagnostics", () => {
 			renderProvider({ openAiBaseUrl: "https://example.test/v1", openAiModelId: "gpt-4o-mini" })
 

@@ -203,6 +203,9 @@ describe("apiConfigMessageHandlers", () => {
 					azureApiVersion: "2024-08-01-preview",
 					openAiProxyMode: "custom",
 					openAiProxyUrl: "socks5://127.0.0.1:1080",
+					openAiTlsCaPath: "C:/certs/ca.pem",
+					openAiTlsCertPath: "C:/certs/client.pfx",
+					openAiTlsPassphrase: "pw",
 				},
 			})
 
@@ -214,7 +217,17 @@ describe("apiConfigMessageHandlers", () => {
 				true,
 				"2024-08-01-preview",
 				// 接続テストは本番と同じ経路で叩かないと相性確認にならないので proxy 指定も渡す。
-				{ mode: "custom", url: "socks5://127.0.0.1:1080" },
+				{
+					mode: "custom",
+					url: "socks5://127.0.0.1:1080",
+					// 証明書も、本番と同じ指定で接続テストへ渡す
+					tls: {
+						caPath: "C:/certs/ca.pem",
+						certPath: "C:/certs/client.pfx",
+						keyPath: undefined,
+						passphrase: "pw",
+					},
+				},
 			)
 			expect(h.postMessageToWebview).toHaveBeenCalledExactlyOnceWith({
 				type: "apiConnectionTest",
@@ -257,7 +270,11 @@ describe("apiConfigMessageHandlers", () => {
 				undefined,
 				undefined,
 				// 未指定は継承扱い。解決側で inherit と同じ経路に落ちる。
-				{ mode: undefined, url: undefined },
+				{
+					mode: undefined,
+					url: undefined,
+					tls: { caPath: undefined, certPath: undefined, keyPath: undefined, passphrase: undefined },
+				},
 			)
 		})
 
@@ -273,7 +290,11 @@ describe("apiConfigMessageHandlers", () => {
 				undefined,
 				undefined,
 				undefined,
-				{ mode: undefined, url: undefined },
+				{
+					mode: undefined,
+					url: undefined,
+					tls: { caPath: undefined, certPath: undefined, keyPath: undefined, passphrase: undefined },
+				},
 			)
 		})
 	})

@@ -3,7 +3,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest"
 import { ProxyAgent, Agent } from "undici"
 
-import { getProxyDispatcher, resolveProxyUrl, _resetProxyDispatcherCache } from "../proxyDispatcher"
+import * as path from "path"
+
+import {
+	getProxyDispatcher,
+	resolveEffectiveProxy,
+	resolveProxyUrl,
+	_resetProxyDispatcherCache,
+} from "../proxyDispatcher"
 
 // vscode.workspace.getConfiguration("http").get("proxy") を制御する。
 const getMock = vi.fn<(key: string) => string | undefined>()
@@ -125,6 +132,25 @@ describe("getProxyDispatcher", () => {
 		process.env.HTTPS_PROXY = "http://proxy:3128"
 		getMock.mockImplementation((key: string) => (key === "proxySupport" ? "override" : undefined))
 		expect(getProxyDispatcher()).toBeUndefined()
+	})
+
+	// 証明書を指定したプロファイルは、拡張が接続を作るので VS Code の自動解決に委ねられない（FR-NET-15b）。
+	// 委ねると dispatcher を作らず、VS Code の fetch で証明書なしに接続してしまう。
+	it("証明書を指定したプロファイルは、VS Code が proxy を管理していても自前の dispatcher を作り、http.proxy・環境変数の proxy を使う", () => {
+		process.env.HTTPS_PROXY = "http://proxy:3128"
+		getMock.mockImplementation((key: string) => (key === "proxySupport" ? "override" : undefined))
+
+		const tls = { caPath: path.join(__dirname, "..", "..", "package.json") }
+		expect(resolveEffectiveProxy({ tls })).toEqual({ url: "http://proxy:3128", source: "env" })
+		expect(getProxyDispatcher({ tls })).toBeInstanceOf(ProxyAgent)
+	})
+
+	it("証明書を指定したプロファイルで proxy の設定が無ければ、直接つなぐ自前の dispatcher を作る", () => {
+		getMock.mockImplementation((key: string) => (key === "proxySupport" ? "override" : undefined))
+
+		const dispatcher = getProxyDispatcher({ tls: { caPath: path.join(__dirname, "..", "..", "package.json") } })
+		expect(dispatcher).toBeInstanceOf(Agent)
+		expect(dispatcher).not.toBeInstanceOf(ProxyAgent)
 	})
 
 	it('proxySupport="off" なら VS Code は proxy を扱わないので自前 dispatcher を使う', () => {

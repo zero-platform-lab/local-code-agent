@@ -3,6 +3,7 @@ import * as vscode from "vscode"
 import { type WebviewMessage } from "@openai-agent/types"
 
 import { testOpenAiConnection } from "../../api/providers/openai"
+import { proxyOverrideOf } from "../../api/providers/proxyOverride"
 import { t } from "../../i18n"
 
 import type { WebviewMessageHost } from "./webviewMessageHost"
@@ -46,7 +47,8 @@ export const apiConfigMessageHandlers: Partial<Record<WebviewMessage["type"], Ap
 			message?.values?.modelId,
 			message?.values?.useAzure,
 			message?.values?.azureApiVersion,
-			{ mode: message?.values?.openAiProxyMode, url: message?.values?.openAiProxyUrl },
+			// 画面は、プロファイルと同じ名前（openAiProxyMode・openAiTls* など）で値を送る
+			proxyOverrideOf(message?.values ?? {}),
 		)
 		// 診断ブロックは拡張の Output Channel にも記録する。
 		// 「設定画面を見ずに事後で読み返す」経路として重要。ヘッダ値・API キーは

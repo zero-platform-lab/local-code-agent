@@ -1,4 +1,4 @@
-import { handleProviderError, handleOpenAIError } from "../error-handler"
+import { describeCause, handleProviderError, handleOpenAIError } from "../error-handler"
 
 describe("handleProviderError", () => {
 	const providerName = "TestProvider"
@@ -282,5 +282,51 @@ describe("handleOpenAIError (backward compatibility)", () => {
 
 		expect(result.message).toBe("OpenRouter completion error: Authentication failed")
 		expect((result as any).status).toBe(401)
+	})
+})
+
+describe("接続の失敗の原因（cause）を文に足す", () => {
+	// OpenAI の SDK の APIConnectionError → fetch の TypeError → undici・TLS の誤り、の 3 段
+	const connectionError = () => {
+		const tlsError = Object.assign(new Error("self-signed certificate in certificate chain"), {
+			code: "SELF_SIGNED_CERT_IN_CHAIN",
+		})
+		const fetchError = new TypeError("fetch failed", { cause: tlsError })
+		return new Error("Connection error.", { cause: fetchError })
+	}
+
+	it("いちばん奥のコードと文を足す", () => {
+		const wrapped = handleProviderError(connectionError(), "OpenAI")
+
+		expect(wrapped.message).toBe(
+			"OpenAI completion error: Connection error. (cause: SELF_SIGNED_CERT_IN_CHAIN self-signed certificate in certificate chain)",
+		)
+	})
+
+	it("cause が無ければ何も足さない", () => {
+		expect(handleProviderError(new Error("boom"), "OpenAI").message).toBe("OpenAI completion error: boom")
+	})
+
+	it("文に原因がもう含まれていれば、重ねて足さない", () => {
+		const error = new Error("failed: ECONNREFUSED", {
+			cause: Object.assign(new Error(""), { code: "ECONNREFUSED" }),
+		})
+
+		expect(handleProviderError(error, "OpenAI").message).toBe("OpenAI completion error: failed: ECONNREFUSED")
+	})
+
+	it("循環した cause でも止まる", () => {
+		const a = new Error("a") as Error & { cause?: unknown }
+		const b = new Error("b", { cause: a })
+		a.cause = b
+
+		// b → a → b → a → b → a と 5 段たどって止まる（いちばん奥は a）
+		expect(describeCause(b)).toBe("a")
+	})
+
+	it("コードだけ、文だけの cause も扱う", () => {
+		expect(describeCause(new Error("x", { cause: { code: "ETIMEDOUT" } }))).toBe("ETIMEDOUT")
+		expect(describeCause(new Error("x", { cause: { message: "socket hang up" } }))).toBe("socket hang up")
+		expect(describeCause(new Error("x", { cause: { code: 42 } }))).toBeUndefined()
 	})
 })

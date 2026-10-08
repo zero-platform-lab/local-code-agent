@@ -149,6 +149,16 @@ const openAiSchema = baseProviderSettingsSchema.extend({
 	// "custom" のときだけ意味を持つ。http(s):// と socks5:// に対応。
 	// "custom" なのに空なら "inherit" として扱う（設定途中で通信を壊さない）。
 	openAiProxyUrl: z.string().optional(),
+	// Model 単位の証明書。どれもファイルの場所。社内の LLM の窓口が、専用の CA やクライアント証明書を
+	// 求める場合に使う。指定すると、拡張が自分で接続を作る（VS Code の proxy の自動解決は使わない）。
+	// CA：OS と Node が信頼する CA に足す。
+	openAiTlsCaPath: z.string().optional(),
+	// クライアント証明書。.pfx / .p12 なら秘密鍵ごと読む。それ以外は PEM。
+	openAiTlsCertPath: z.string().optional(),
+	// PEM の秘密鍵。空ならクライアント証明書のファイルから読む。
+	openAiTlsKeyPath: z.string().optional(),
+	// 秘密鍵（または PFX）のパスワード。SecretStorage に置き、書き出しでは消す（SECRET_STATE_KEYS）。
+	openAiTlsPassphrase: z.string().optional(),
 })
 
 const fakeAiSchema = baseProviderSettingsSchema.extend({

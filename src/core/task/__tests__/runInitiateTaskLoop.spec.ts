@@ -4,6 +4,7 @@ import { runInitiateTaskLoop } from "../runInitiateTaskLoop"
 
 function makeHost(over: Record<string, unknown> = {}) {
 	return {
+		taskId: "t1",
 		abort: false,
 		recursivelyMakeClineRequests: vi.fn(async () => true),
 		emit: vi.fn(),
@@ -89,5 +90,20 @@ describe("runInitiateTaskLoop", () => {
 		expect(secondCall[0]).toHaveLength(1)
 		expect(secondCall[0][0]).toMatchObject({ type: "text" })
 		expect((secondCall[0][0] as { text: string }).text.length).toBeGreaterThan(0)
+	})
+
+	// 「ツールを使っていない」と送る経路は 2 つあり、文面が同じなので、ログで区別する。
+	it("ループが終わらなかったことを、タスクの番号つきでログに出す", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+		const rec = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+		try {
+			await runInitiateTaskLoop({ host: makeHost({ recursivelyMakeClineRequests: rec }) } as never, userContent)
+
+			expect(warn).toHaveBeenCalledExactlyOnceWith(
+				"[Task#t1] the request loop did not end; asking the model to use a tool",
+			)
+		} finally {
+			warn.mockRestore()
+		}
 	})
 })

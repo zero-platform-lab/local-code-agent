@@ -14,6 +14,7 @@ import { formatResponse } from "../prompts/responses"
  * `() => getCheckpointService(this)` を渡す。
  */
 export interface RunInitiateTaskLoopHost {
+	readonly taskId: string
 	abort: boolean
 	recursivelyMakeClineRequests: (userContent: ContentBlockParam[], includeFileDetails: boolean) => Promise<boolean>
 	emit: (event: typeof AgentEventName.TaskStarted) => unknown
@@ -63,6 +64,10 @@ export async function runInitiateTaskLoop(
 			// the user hits max requests and denies resetting the count.
 			break
 		} else {
+			// 「ツールを使っていない」と送る経路は、ここと handleAssistantToolUseFollowup の 2 つある。
+			// 文面が同じなので、どちらを通ったかをログで区別する（e2e でまれに、ツールを返したのに
+			// 再要求が 1 回多くなる。その調査用）。
+			console.warn(`[Task#${deps.host.taskId}] the request loop did not end; asking the model to use a tool`)
 			nextUserContent = [{ type: "text", text: formatResponse.noToolsUsed() }]
 		}
 	}

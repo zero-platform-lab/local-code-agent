@@ -458,7 +458,7 @@
 		"execaShellPath": {
 			"label": "コマンドを実行するシェル",
 			"placeholder": "空にすると、VS Code の既定のターミナルのシェルを使います",
-			"description": "エージェントがコマンドを実行するシェルのパスです（例: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe、/bin/bash）。モデルにはプロンプトで既定のシェルを伝えているので、ここで変えたシェルでは、モデルの書いたコマンドが動かないことがあります。"
+			"description": "エージェントがコマンドを実行するシェルのパスです（例: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe、/bin/bash）。モデルにも、プロンプトでこのシェルを伝えます。シェル統合を使うときは、VS Code のターミナルのシェルで動き、この指定は効きません。"
 		},
 		"zdotdir": {
 			"label": "ZDOTDIR処理を有効にする",

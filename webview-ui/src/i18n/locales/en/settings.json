@@ -534,7 +534,7 @@
 		"execaShellPath": {
 			"label": "Shell for running commands",
 			"placeholder": "Leave empty to use the shell of the VS Code default terminal",
-			"description": "Path of the shell the agent runs commands with (for example C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe or /bin/bash). The prompt tells the model about the default shell, so commands the model writes may not work in a different shell."
+			"description": "Path of the shell the agent runs commands with (for example C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe or /bin/bash). The prompt also tells the model about this shell. With shell integration, commands run in the shell of the VS Code terminal and this setting has no effect."
 		},
 		"zdotdir": {
 			"label": "Enable ZDOTDIR handling",

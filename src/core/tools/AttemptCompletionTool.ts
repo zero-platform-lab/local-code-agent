@@ -48,6 +48,7 @@ interface AttemptCompletionHost extends ToolTaskContext, ToolTaskSay {
 		emitFinal(): void
 	}
 	emit(event: AgentEventName.TaskCompleted, taskId: string, tokenUsage: TokenUsage, toolUsage: ToolUsage): boolean
+	restoredValuesIn(text: string): string[]
 }
 
 /**
@@ -111,7 +112,9 @@ export class AttemptCompletionTool extends BaseTool<"attempt_completion"> {
 
 			task.mistakeTracker.count = 0
 
-			await task.say("completion_result", result, undefined, false)
+			await task.say("completion_result", result, undefined, false, undefined, undefined, {
+				piiRestored: task.restoredValuesIn(result),
+			})
 
 			// Check for subtask using parentTaskId (metadata-driven delegation)
 			if (task.parentTaskId) {
@@ -223,11 +226,15 @@ export class AttemptCompletionTool extends BaseTool<"attempt_completion"> {
 			if (lastMessage && lastMessage.ask === "command") {
 				await task.ask("command", command, block.partial).catch(() => {})
 			} else {
-				await task.say("completion_result", result ?? "", undefined, false)
+				await task.say("completion_result", result ?? "", undefined, false, undefined, undefined, {
+					piiRestored: task.restoredValuesIn(result ?? ""),
+				})
 				await task.ask("command", command, block.partial).catch(() => {})
 			}
 		} else {
-			await task.say("completion_result", result ?? "", undefined, block.partial)
+			await task.say("completion_result", result ?? "", undefined, block.partial, undefined, undefined, {
+				piiRestored: task.restoredValuesIn(result ?? ""),
+			})
 		}
 	}
 

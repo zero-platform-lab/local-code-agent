@@ -48,7 +48,7 @@ export interface ToolTaskSay {
 		partial?: boolean,
 		checkpoint?: Record<string, unknown>,
 		progressStatus?: ToolProgressStatus,
-		options?: { isNonInteractive?: boolean },
+		options?: { isNonInteractive?: boolean; piiRestored?: string[] },
 	): Promise<undefined>
 }
 

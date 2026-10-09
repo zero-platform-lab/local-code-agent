@@ -537,6 +537,29 @@ export class TaskPiiMasker {
 	}
 
 	/**
+	 * チャットに出すモデルの文の伏せ字を、元の値へ戻す（`FR-PII-19b`）。戻した値も返し、画面が色を付ける。
+	 *
+	 * ツールの引数と同じく、戻さない設定なら戻さない。モデルに送る会話の履歴は伏せ字のままである。
+	 */
+	restoreForDisplay(text: string): { text: string; restored: string[] } {
+		if (!this.restores) return { text, restored: [] }
+		const { text: restored, values } = this.mapping.restoreWithValues(text)
+		return { text: restored, restored: values }
+	}
+
+	/**
+	 * 伏せ字を戻したあとの文に含まれる、元の値（`FR-PII-19b`）。画面が色を付ける。
+	 *
+	 * ツールの引数は解釈した時点で戻してあり（`FR-PII-02a`）、何を戻したかが残らない。モデルには
+	 * 伏せ字しか送っていないので、戻したあとの文に元の値があれば、それは戻したものである。
+	 * 戻さない設定なら何も返さない。
+	 */
+	restoredValuesIn(text: string): string[] {
+		if (!this.restores) return []
+		return [...new Set(this.mapping.table.values())].filter((value) => text.includes(value))
+	}
+
+	/**
 	 * 利用者が明示的に戻す（`FR-PII-20`）。
 	 *
 	 * **設定に従わない。** 戻さない設定で進めて、最後にまとめて戻すのがこの操作の使い道

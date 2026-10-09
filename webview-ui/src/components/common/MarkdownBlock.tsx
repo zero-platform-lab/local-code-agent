@@ -9,14 +9,27 @@ import remarkGfm from "remark-gfm"
 import { vscode } from "@src/utils/vscode"
 
 import CodeBlock from "./CodeBlock"
+import { remarkHighlightValues } from "./remarkHighlightValues"
 
 interface MarkdownBlockProps {
 	markdown?: string
+	/** 色を付ける値（伏せ字から元の値へ戻して出した箇所。`FR-PII-19b`）。 */
+	highlights?: readonly string[]
+	/** 色を付けた箇所の説明。 */
+	highlightTitle?: string
 }
 
 const StyledMarkdown = styled.div`
 	* {
 		font-weight: 400;
+	}
+
+	/* 伏せ字から元の値へ戻して出した箇所（FR-PII-19b）。モデルには伏せ字で送った値である */
+	mark.pii-restored {
+		background-color: var(--vscode-editor-findMatchHighlightBackground);
+		color: inherit;
+		border-radius: 2px;
+		padding: 0 1px;
 	}
 
 	strong {
@@ -318,7 +331,7 @@ export const markdownComponents = {
 	},
 }
 
-const MarkdownBlock = memo(({ markdown }: MarkdownBlockProps) => {
+const MarkdownBlock = memo(({ markdown, highlights, highlightTitle }: MarkdownBlockProps) => {
 	return (
 		<StyledMarkdown>
 			<ReactMarkdown
@@ -336,6 +349,7 @@ const MarkdownBlock = memo(({ markdown }: MarkdownBlockProps) => {
 							})
 						}
 					},
+					remarkHighlightValues(highlights ?? [], highlightTitle),
 				]}
 				rehypePlugins={[rehypeKatex as any]}
 				components={markdownComponents}>

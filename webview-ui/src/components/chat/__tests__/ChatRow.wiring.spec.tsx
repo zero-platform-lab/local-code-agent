@@ -61,8 +61,12 @@ vi.mock("../../common/MarkdownBlock", () => ({
 	default: ({ markdown }: any) => <div data-testid="markdown-block">{markdown}</div>,
 }))
 vi.mock("../Markdown", () => ({
-	Markdown: ({ markdown, partial }: any) => (
-		<div data-testid="markdown" data-partial={String(partial)}>
+	Markdown: ({ markdown, partial, highlights, highlightTitle }: any) => (
+		<div
+			data-testid="markdown"
+			data-partial={String(partial)}
+			data-highlights={highlights ? JSON.stringify(highlights) : undefined}
+			data-highlight-title={highlightTitle}>
 			{markdown}
 		</div>
 	),
@@ -228,6 +232,55 @@ describe("ChatRow wiring", () => {
 	beforeEach(() => {
 		vi.clearAllMocks()
 		sizeHarness.height = 0
+	})
+
+	describe("伏せ字から戻した値（FR-PII-19b）", () => {
+		it("モデルの文の、戻した値と説明を Markdown へ渡す", () => {
+			setState()
+
+			render(
+				<ChatRow
+					{...baseProps}
+					onHeightChange={vi.fn()}
+					message={
+						{
+							ts: 1,
+							type: "say",
+							say: "text",
+							text: "鈴木一郎 visited",
+							piiRestored: ["鈴木一郎"],
+						} as ClineMessage
+					}
+				/>,
+			)
+
+			const markdown = screen.getByTestId("markdown")
+			expect(markdown).toHaveAttribute("data-highlights", JSON.stringify(["鈴木一郎"]))
+			expect(markdown).toHaveAttribute("data-highlight-title", "chat:piiRestored")
+		})
+
+		it("タスク完了の文にも、戻した値の色を付ける", () => {
+			setState()
+			render(
+				<ChatRow
+					{...baseProps}
+					onHeightChange={vi.fn()}
+					message={
+						{
+							ts: 1,
+							type: "say",
+							say: "completion_result",
+							text: "鈴木一郎 visited",
+							piiRestored: ["鈴木一郎"],
+						} as ClineMessage
+					}
+				/>,
+			)
+
+			const markdown = screen.getByTestId("markdown")
+			expect(markdown).toHaveAttribute("data-highlights", JSON.stringify(["鈴木一郎"]))
+			expect(markdown).toHaveAttribute("data-highlight-title", "chat:piiRestored")
+		})
 	})
 
 	describe("height reporting", () => {

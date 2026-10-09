@@ -14,7 +14,16 @@ import {
 	passesLuhn,
 	passesMyNumberCheck,
 } from "../detectors"
-import { applyPlan, findPii, maskText, planMasking, resolveOverlaps, totalCount, unmaskText } from "../maskText"
+import {
+	applyPlan,
+	findPii,
+	maskText,
+	planMasking,
+	resolveOverlaps,
+	totalCount,
+	unmaskText,
+	unmaskTextWithValues,
+} from "../maskText"
 
 describe("メールアドレス（FR-PII-04）", () => {
 	it("伏せて、同じ値には同じ伏せ字を割り当てる（FR-PII-02）", () => {
@@ -609,5 +618,23 @@ describe("レビューで見つかった取りこぼしと誤検出", () => {
 		expect(detectAuthorization("authorization: bearer abcd1234efgh5678").map((one) => one.value)).toEqual([
 			"abcd1234efgh5678",
 		])
+	})
+})
+
+describe("unmaskTextWithValues", () => {
+	const table = new Map([
+		["{{person-001}}", "鈴木一郎"],
+		["{{person-002}}", "高橋美咲"],
+	])
+
+	it("戻した値を、重複を除いて現れた順に返す。割り当てていない伏せ字は戻さない", () => {
+		expect(unmaskTextWithValues("{{person-002}}と{{person-001}}と{{person-002}}と{{person-003}}", table)).toEqual({
+			text: "高橋美咲と鈴木一郎と高橋美咲と{{person-003}}",
+			values: ["高橋美咲", "鈴木一郎"],
+		})
+	})
+
+	it("対応表が空なら、そのまま返す", () => {
+		expect(unmaskTextWithValues("{{person-001}}", new Map())).toEqual({ text: "{{person-001}}", values: [] })
 	})
 })

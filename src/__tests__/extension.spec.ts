@@ -2,6 +2,12 @@
 
 import type * as vscode from "vscode"
 
+// 同梱のモデルを写す処理はファイルを読み書きする。この試験は fs を模していて、写す処理の試験は
+// nerModelInstall.spec.ts が持つので、ここでは何もしない偽物にする。
+vi.mock("../services/pii/nerModelInstall", () => ({
+	installBundledModelOnStartup: vi.fn().mockResolvedValue(undefined),
+}))
+
 vi.mock("vscode", () => ({
 	window: {
 		createOutputChannel: vi.fn().mockReturnValue({

@@ -59,6 +59,8 @@ function makeCline(overrides: Record<string, unknown> = {}) {
 		abort: false,
 		stream,
 		say: vi.fn(async (..._a: unknown[]) => undefined),
+		// 既定では伏せ字を使わない（何も戻さない）
+		restoreForDisplay: vi.fn((text: string) => ({ text, restored: [] as string[] })),
 		...overrides,
 	} as any
 }
@@ -193,9 +195,26 @@ describe("presentAssistantMessage - text ブロック", () => {
 
 		await presentAssistantMessage(cline)
 
-		expect(cline.say).toHaveBeenCalledWith("text", "", undefined, true)
+		expect(cline.say).toHaveBeenCalledWith("text", "", undefined, true, undefined, undefined, { piiRestored: [] })
 		// partial なので index は進めない
 		expect(cline.stream.currentStreamingContentIndex).toBe(0)
+	})
+
+	it("伏せ字を元の値へ戻した文と、戻した値を say する（FR-PII-19b）", async () => {
+		const cline = makeCline()
+		cline.restoreForDisplay = vi.fn((text: string) => ({
+			text: text.replace("{{person-001}}", "鈴木一郎"),
+			restored: ["鈴木一郎"],
+		}))
+		cline.stream.assistantMessageContent = [{ type: "text", content: "{{person-001}} visited", partial: false }]
+		cline.stream.didCompleteReadingStream = true
+
+		await presentAssistantMessage(cline)
+
+		expect(cline.restoreForDisplay).toHaveBeenCalledWith("{{person-001}} visited")
+		expect(cline.say).toHaveBeenCalledWith("text", "鈴木一郎 visited", undefined, false, undefined, undefined, {
+			piiRestored: ["鈴木一郎"],
+		})
 	})
 
 	it("直前に拒否済みなら text を say しない", async () => {
@@ -234,8 +253,24 @@ describe("presentAssistantMessage - 前進と再帰", () => {
 		await flush()
 
 		expect(cline.say).toHaveBeenCalledTimes(2)
-		expect(cline.say.mock.calls[0]).toEqual(["text", "one", undefined, false])
-		expect(cline.say.mock.calls[1]).toEqual(["text", "two", undefined, false])
+		expect(cline.say.mock.calls[0]).toEqual([
+			"text",
+			"one",
+			undefined,
+			false,
+			undefined,
+			undefined,
+			{ piiRestored: [] },
+		])
+		expect(cline.say.mock.calls[1]).toEqual([
+			"text",
+			"two",
+			undefined,
+			false,
+			undefined,
+			undefined,
+			{ piiRestored: [] },
+		])
 		expect(cline.stream.userMessageContentReady).toBe(true)
 	})
 

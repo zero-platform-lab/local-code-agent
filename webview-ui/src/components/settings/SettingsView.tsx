@@ -189,6 +189,7 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 		terminalShellIntegrationDisabled, // Added from upstream
 		terminalCommandDelay,
 		terminalZdotdir,
+		execaShellPath,
 		writeDelayMs,
 		showAgentIgnoredFiles,
 		enableSubfolderRules,
@@ -328,6 +329,9 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 					terminalShellIntegrationDisabled,
 					terminalCommandDelay,
 					terminalZdotdir,
+					// 空欄は既定のシェルに戻す意味なので、undefined ではなく空文字で送る（undefined は
+					// JSON にすると消え、保存済みの値が残る）。
+					execaShellPath: execaShellPath ?? "",
 					terminalOutputPreviewSize: terminalOutputPreviewSize ?? "medium",
 					mcpEnabled,
 					maxOpenTabsContext: Math.min(Math.max(0, maxOpenTabsContext ?? DEFAULT_MAX_OPEN_TABS_CONTEXT), 500),
@@ -770,6 +774,7 @@ const SettingsView = forwardRef<SettingsViewRef, SettingsViewProps>(({ onDone, t
 								terminalShellIntegrationDisabled={terminalShellIntegrationDisabled}
 								terminalCommandDelay={terminalCommandDelay}
 								terminalZdotdir={terminalZdotdir}
+								execaShellPath={execaShellPath}
 								setCachedStateField={setCachedStateField}
 							/>
 						)}

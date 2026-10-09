@@ -103,11 +103,14 @@ describe("buildExtensionState", () => {
 				customSupportPrompts: { ENHANCE: "e" },
 				listApiConfigMeta: [{ id: "1", name: "cfg" }],
 				pinnedApiConfigs: { "1": true },
+				execaShellPath: "/bin/zsh",
 			} as never,
 			extras,
 		)
 
 		expect(result.mode).toBe("research")
+		// 設定画面の欄に、保存したシェルの指定を出す
+		expect(result.execaShellPath).toBe("/bin/zsh")
 		expect(result.autonomyMode).toBe("plan")
 		expect(result.autoApprovalEnabled).toBe(true)
 		expect(result.alwaysAllowReadOnly).toBe(true)

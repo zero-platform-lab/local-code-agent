@@ -1,6 +1,6 @@
 import type { SystemPromptSettings } from "../types"
 
-import { getShell } from "../../../utils/shell"
+import { BaseTerminal } from "../../../integrations/terminal/BaseTerminal"
 
 /**
  * Returns the appropriate command chaining operator based on the user's shell.
@@ -10,7 +10,7 @@ import { getShell } from "../../../utils/shell"
  * @internal Exported for testing purposes
  */
 export function getCommandChainOperator(): string {
-	const shell = getShell().toLowerCase()
+	const shell = BaseTerminal.getCommandShell().toLowerCase()
 
 	// Check for PowerShell (both Windows PowerShell and PowerShell Core)
 	if (shell.includes("powershell") || shell.includes("pwsh")) {
@@ -31,7 +31,7 @@ export function getCommandChainOperator(): string {
  * Returns a shell-specific note about command chaining syntax and platform-specific utilities.
  */
 function getCommandChainNote(): string {
-	const shell = getShell().toLowerCase()
+	const shell = BaseTerminal.getCommandShell().toLowerCase()
 
 	// Check for PowerShell
 	if (shell.includes("powershell") || shell.includes("pwsh")) {

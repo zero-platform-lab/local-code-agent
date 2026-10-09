@@ -1,7 +1,7 @@
 import { HTMLAttributes, useState, useCallback } from "react"
 import { useAppTranslation } from "@/i18n/TranslationContext"
 import { vscode } from "@/utils/vscode"
-import { VSCodeCheckbox, VSCodeLink } from "@vscode/webview-ui-toolkit/react"
+import { VSCodeCheckbox, VSCodeLink, VSCodeTextField } from "@vscode/webview-ui-toolkit/react"
 import { Trans } from "react-i18next"
 import { buildDocLink } from "@src/utils/docLinks"
 import { useEvent, useMount } from "react-use"
@@ -23,12 +23,14 @@ type TerminalSettingsProps = HTMLAttributes<HTMLDivElement> & {
 	terminalShellIntegrationDisabled?: boolean
 	terminalCommandDelay?: number
 	terminalZdotdir?: boolean
+	execaShellPath?: string
 	setCachedStateField: SetCachedStateField<
 		| "terminalOutputPreviewSize"
 		| "terminalShellIntegrationTimeout"
 		| "terminalShellIntegrationDisabled"
 		| "terminalCommandDelay"
 		| "terminalZdotdir"
+		| "execaShellPath"
 	>
 }
 
@@ -38,6 +40,7 @@ export const TerminalSettings = ({
 	terminalShellIntegrationDisabled,
 	terminalCommandDelay,
 	terminalZdotdir,
+	execaShellPath,
 	setCachedStateField,
 	className,
 	...props
@@ -109,6 +112,22 @@ export const TerminalSettings = ({
 							</Select>
 							<div className="text-vscode-descriptionForeground text-sm mt-1">
 								{t("settings:terminal.outputPreviewSize.description")}
+							</div>
+						</SearchableSetting>
+						<SearchableSetting
+							settingId="terminal-execa-shell-path"
+							section="terminal"
+							label={t("settings:terminal.execaShellPath.label")}>
+							<label className="block mb-1">{t("settings:terminal.execaShellPath.label")}</label>
+							<VSCodeTextField
+								className="w-full"
+								value={execaShellPath ?? ""}
+								placeholder={t("settings:terminal.execaShellPath.placeholder")}
+								data-testid="terminal-execa-shell-path"
+								onInput={(e: any) => setCachedStateField("execaShellPath", e.target.value)}
+							/>
+							<div className="text-vscode-descriptionForeground text-sm mt-1">
+								{t("settings:terminal.execaShellPath.description")}
 							</div>
 						</SearchableSetting>
 					</div>

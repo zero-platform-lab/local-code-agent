@@ -1,7 +1,7 @@
 import os from "os"
 import osName from "os-name"
 
-import { getShell } from "../../../utils/shell"
+import { BaseTerminal } from "../../../integrations/terminal/BaseTerminal"
 
 /**
  * OS の名前。最初の 1 回だけ調べて覚えておく。
@@ -33,7 +33,7 @@ export function getSystemInfoSection(cwd: string): string {
 SYSTEM INFORMATION
 
 Operating System: ${osInfo}
-Default Shell: ${getShell()}
+Default Shell: ${BaseTerminal.getCommandShell()}
 Home Directory: ${os.homedir().toPosix()}
 Current Workspace Directory: ${cwd.toPosix()}
 

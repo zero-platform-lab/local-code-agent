@@ -384,7 +384,8 @@
 		},
 		"setReasoningLevel": "Enable Reasoning Effort",
 		"testConnection": "Test connection",
-		"testingConnection": "Testing…"
+		"testingConnection": "Testing…",
+		"testConnectionDiagnostics": "Details (what was sent and received)"
 	},
 	"checkpoints": {
 		"timeout": {

@@ -102,5 +102,10 @@
 			"viewCode": "コードを表示",
 			"close": "閉じる"
 		}
-	}
+	},
+	"docsLink": {
+		"label": "ドキュメント"
+	},
+	"dismiss": "閉じる",
+	"dismissAndDontShowAgain": "閉じて、今後は表示しない"
 }

@@ -150,15 +150,6 @@ vi.mock("vscode", () => ({
 	version: "1.85.0",
 }))
 
-vi.mock("../../../api", () => ({
-	buildApiHandler: vi.fn(),
-}))
-
-vi.mock("../../prompts/system", () => ({
-	SYSTEM_PROMPT: vi.fn().mockImplementation(async () => "mocked system prompt"),
-	codeMode: "code",
-}))
-
 vi.mock("../../../integrations/workspace/WorkspaceTracker", () => {
 	return {
 		default: vi.fn().mockImplementation(function () {
@@ -208,14 +199,6 @@ const fakeTaskFactory = (options: any) => {
 	return task
 }
 
-vi.mock("../../../integrations/misc/extract-text", () => ({
-	extractTextFromFile: vi.fn().mockImplementation(async (_filePath: string) => {
-		const content = "const x = 1;\nconst y = 2;\nconst z = 3;"
-		const lines = content.split("\n")
-		return lines.map((line, index) => `${index + 1} | ${line}`).join("\n")
-	}),
-}))
-
 vi.mock("../../../shared/modes", () => ({
 	modes: [
 		{
@@ -259,6 +242,8 @@ vi.mock("../../../shared/modes", () => ({
 	defaultModeSlug: "code",
 }))
 
+// api・prompts/system・extract-text は、ここで 1 回だけ模す。以前は上にも同じ模し方があり、
+// どちらが効くかが分かりにくかった（McpHub.spec.ts では、それで試験が時々まとめて失敗した）。
 vi.mock("../../prompts/system", () => ({
 	SYSTEM_PROMPT: vi.fn().mockResolvedValue("mocked system prompt"),
 	codeMode: "code",

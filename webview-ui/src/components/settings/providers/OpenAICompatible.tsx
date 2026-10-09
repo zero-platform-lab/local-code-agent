@@ -225,9 +225,7 @@ export const OpenAICompatible = ({
 						{connectionTestResult.diagnostics?.humanReadable && (
 							<details className="mt-1" data-testid="test-connection-diagnostics">
 								<summary className="text-xs text-vscode-descriptionForeground cursor-pointer">
-									{t("settings:providers.testConnectionDiagnostics", {
-										defaultValue: "詳細（送受信の内容）",
-									})}
+									{t("settings:providers.testConnectionDiagnostics")}
 								</summary>
 								<pre className="text-xs mt-1 p-2 bg-vscode-textCodeBlock-background overflow-auto whitespace-pre-wrap">
 									{connectionTestResult.diagnostics.humanReadable}

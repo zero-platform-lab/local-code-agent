@@ -39,33 +39,23 @@ vi.mock("vscode", () => ({
 	},
 }))
 
-vi.mock("fs/promises", () => ({
-	default: {
+// 既定のエクスポートと名前付きのエクスポートは、同じ偽物を指す。別々にすると、試験が設定した側と
+// 製品が使う側が食い違う（McpHub.spec.ts で、ときどき 35 件がまとめて失敗した）。
+vi.mock("fs/promises", () => {
+	const fns = {
 		readFile: vi.fn(),
 		mkdir: vi.fn(),
 		writeFile: vi.fn(),
 		access: vi.fn(),
-		constants: {
-			F_OK: 0,
-			R_OK: 4,
-		},
-	},
-	readFile: vi.fn(),
-	mkdir: vi.fn(),
-	writeFile: vi.fn(),
-	access: vi.fn(),
-	constants: {
-		F_OK: 0,
-		R_OK: 4,
-	},
-}))
+		constants: { F_OK: 0, R_OK: 4 },
+	}
+	return { default: fns, ...fns }
+})
 
-vi.mock("os", () => ({
-	default: {
-		homedir: vi.fn(() => "/mock/home"),
-	},
-	homedir: vi.fn(() => "/mock/home"),
-}))
+vi.mock("os", () => {
+	const homedir = vi.fn(() => "/mock/home")
+	return { default: { homedir }, homedir }
+})
 
 vi.mock("../../../utils/safeWriteJson")
 

@@ -38,7 +38,8 @@ export class McpConfigWatcher {
 
 	/** 監視を張る。fire-and-forget（初回接続を待たせない）。 */
 	start(): void {
-		void this.watchGlobalSettings()
+		// 設定ファイルの場所を用意できないと失敗する。隣の watchProjectFile と同じく受け止めてログに出す。
+		this.watchGlobalSettings().catch(console.error)
 		this.watchProjectFile().catch(console.error)
 		this.watchWorkspaceFolders()
 	}

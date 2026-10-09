@@ -113,6 +113,23 @@ describe("start", () => {
 	})
 })
 
+describe("start — 設定ファイルの場所を用意できないとき", () => {
+	it("受け止めてログに出す（受け止められない例外を残さない）", async () => {
+		const error = new Error("EACCES")
+		const host = makeHost({ getGlobalSettingsPath: vi.fn().mockRejectedValue(error) })
+		const log = vi.spyOn(console, "error").mockImplementation(() => {})
+		try {
+			new McpConfigWatcher(host).start()
+			// この試験は偽の時計を使うので、setTimeout ではなくマイクロタスクを流して待つ
+			for (let i = 0; i < 5; i++) await Promise.resolve()
+
+			expect(log).toHaveBeenCalledWith(error)
+		} finally {
+			log.mockRestore()
+		}
+	})
+})
+
 describe("watchGlobalSettings", () => {
 	it("createFileSystemWatcher が無い環境では何もしない", async () => {
 		const original = vscode.workspace.createFileSystemWatcher

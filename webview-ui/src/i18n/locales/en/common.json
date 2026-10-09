@@ -102,5 +102,10 @@
 			"viewCode": "View Code",
 			"close": "Close"
 		}
-	}
+	},
+	"docsLink": {
+		"label": "Docs"
+	},
+	"dismiss": "Dismiss",
+	"dismissAndDontShowAgain": "Dismiss and don't show again"
 }

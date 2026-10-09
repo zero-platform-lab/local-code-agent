@@ -9,13 +9,12 @@ vi.mock("vscode", () => ({
 	},
 }))
 
-vi.mock("fs/promises", () => ({
-	__esModule: true,
-	default: {
-		readFile: vi.fn(),
-	},
-	readFile: vi.fn(),
-}))
+// 既定のエクスポートと名前付きのエクスポートは、同じ偽物を指す。別々にすると、試験が設定した側と
+// 製品が使う側が食い違う（McpHub.spec.ts で、ときどき 35 件がまとめて失敗した）。
+vi.mock("fs/promises", () => {
+	const fns = { readFile: vi.fn() }
+	return { __esModule: true, default: fns, ...fns }
+})
 
 vi.mock("path", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("path")>()
@@ -35,14 +34,8 @@ vi.mock("path", async (importOriginal) => {
 
 vi.mock("os", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("os")>()
-	return {
-		...actual,
-		default: {
-			...actual,
-			homedir: vi.fn(() => "/home/user"),
-		},
-		homedir: vi.fn(() => "/home/user"),
-	}
+	const homedir = vi.fn(() => "/home/user")
+	return { ...actual, default: { ...actual, homedir }, homedir }
 })
 
 vi.mock("../fs", () => ({

@@ -47,5 +47,6 @@
 		"indexingRequiresWorkspace": "インデックス作成には、開かれたワークスペースフォルダーが必要です",
 		"indexingStopped": "ユーザーによりインデックス作成が停止されました。",
 		"indexingStoppedPartial": "インデックス作成が停止されました。部分的なインデックスデータは保持されています。"
-	}
+	},
+	"textWithPrefixExceedsTokenLimit": "インデックス {{index}} のテキストは、クエリの前置きを付けると最大トークン数を超えます（{{estimatedTokens}} > {{maxTokens}}）。前置きを付けずに使います。"
 }

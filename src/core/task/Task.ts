@@ -366,7 +366,13 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 		onCreated?.(this)
 
 		if (startTask) {
-			void this.launcher.start()
+			// 待たずに始めるので、失敗をここで受け止める。受け止めないと、タスクを止めたときの
+			// 「[Agent#say] task … aborted」が、受け止められない例外として拡張ホストに残る（CI の
+			// ログに毎回出ていた）。止めたことによる失敗はふつうの流れなので捨て、それ以外はログに出す。
+			this.launcher.start().catch((error: unknown) => {
+				if (this.abort) return
+				console.error(`[Task#${this.taskId}] failed to start:`, error)
+			})
 		}
 	}
 

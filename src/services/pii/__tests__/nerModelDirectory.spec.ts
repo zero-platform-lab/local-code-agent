@@ -59,8 +59,25 @@ describe("modelDirectoryFor", () => {
 		expect(modelDirectoryFor("/models/ner", base)).toBe("/models/ner")
 	})
 
-	it("指定が無ければ、同梱のモデルを使う", () => {
-		expect(modelDirectoryFor(undefined, base)).toBe(path.join(base, "ner-model"))
+	it("指定が無く、まだ写していなければ、同梱のモデルを使う", () => {
+		expect(modelDirectoryFor(undefined, base, path.join(base, "home-ner"))).toBe(path.join(base, "ner-model"))
+	})
+
+	it("同梱のモデルを既定の置き場所へ写したあとは、既定の置き場所を使う", async () => {
+		const copied = path.join(base, "home-ner")
+		// 写す前は同梱の場所を見て、写したあとは既定の場所へ移る
+		expect(modelDirectoryFor(undefined, base, copied)).toBe(path.join(base, "ner-model"))
+		await fs.mkdir(copied)
+		await fs.writeFile(path.join(copied, CHECKSUM_FILE), "")
+
+		expect(modelDirectoryFor(undefined, base, copied)).toBe(copied)
+	})
+
+	it("既定の置き場所に照合の値が無ければ、写したものとはみなさない", async () => {
+		const partial = path.join(base, "home-ner")
+		await fs.mkdir(partial)
+
+		expect(modelDirectoryFor(undefined, base, partial)).toBe(path.join(base, "ner-model"))
 	})
 
 	it("指定も同梱も無ければ、既定の置き場所を使う", () => {

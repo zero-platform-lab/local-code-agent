@@ -542,11 +542,11 @@ export const taskMessageHandlers: Partial<Record<WebviewMessage["type"], TaskMes
 	// ---- History task operations ----
 
 	showTaskWithId: async (provider, message) => {
-		provider.showTaskWithId(message.text!)
+		await provider.showTaskWithId(message.text!)
 	},
 
 	deleteTaskWithId: async (provider, message) => {
-		provider.deleteTaskWithId(message.text!)
+		await provider.deleteTaskWithId(message.text!)
 	},
 
 	deleteMultipleTasksWithIds: async (provider, message) => {
@@ -600,11 +600,11 @@ export const taskMessageHandlers: Partial<Record<WebviewMessage["type"], TaskMes
 			return
 		}
 
-		provider.exportTaskWithId(currentTaskId)
+		await provider.exportTaskWithId(currentTaskId)
 	},
 
 	exportTaskWithId: async (provider, message) => {
-		provider.exportTaskWithId(message.text!)
+		await provider.exportTaskWithId(message.text!)
 	},
 
 	getTaskWithAggregatedCosts: async (provider, message) => {
@@ -634,7 +634,7 @@ export const taskMessageHandlers: Partial<Record<WebviewMessage["type"], TaskMes
 	},
 
 	condenseTaskContextRequest: async (provider, message) => {
-		provider.condenseTaskContext(message.text!)
+		await provider.condenseTaskContext(message.text!)
 	},
 
 	// ---- Todo list / auto-approval / autonomy ----

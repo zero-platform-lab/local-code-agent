@@ -165,7 +165,10 @@ export class ClineProvider
 
 		registerProvider(this)
 
-		this.updateGlobalState("codebaseIndexModels", EMBEDDING_MODEL_PROFILES)
+		// コンストラクタの中なので待てない。失敗はログに出す。
+		this.updateGlobalState("codebaseIndexModels", EMBEDDING_MODEL_PROFILES).catch((error: unknown) =>
+			this.log(`[ClineProvider] failed to save the embedding model profiles: ${String(error)}`),
+		)
 
 		// 配線は buildProviderCollaborators が持つ。ここは所有権の受け取りだけ。
 		const collaborators =
@@ -864,7 +867,12 @@ export class ClineProvider
 		})
 
 		await this.addClineToStack(task)
-		task.start()
+		// 待たない（待つと、タスクが終わるまで createTask が戻らない）。止めたことによる失敗は
+		// ふつうの流れなので捨て、それ以外はログに出す（Task のコンストラクタで始める場合と同じ）。
+		task.start().catch((error: unknown) => {
+			if (task.abort) return
+			console.error(`[Task#${task.taskId}] failed to start:`, error)
+		})
 
 		this.log(
 			`[createTask] ${task.parentTask ? "child" : "parent"} task ${task.taskId}.${task.instanceId} instantiated`,

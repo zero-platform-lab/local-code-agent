@@ -218,10 +218,13 @@ export class DirectoryScanner implements IDirectoryScanner {
 										activeBatchPromises.add(batchPromise)
 
 										// Clean up completed promises to prevent memory accumulation
-										batchPromise.finally(() => {
+										// `.finally` は元が失敗すると失敗する promise を新しく作り、それを誰も受け止めない。
+										// 成功と失敗のどちらでも片付ける形にする。
+										const cleanup = () => {
 											activeBatchPromises.delete(batchPromise)
 											pendingBatchCount--
-										})
+										}
+										batchPromise.then(cleanup, cleanup)
 									}
 								} finally {
 									release()
@@ -303,10 +306,12 @@ export class DirectoryScanner implements IDirectoryScanner {
 				activeBatchPromises.add(batchPromise)
 
 				// Clean up completed promises to prevent memory accumulation
-				batchPromise.finally(() => {
+				// 上と同じく、`.finally` の作る promise を受け止める者がいないので、両方で片付ける。
+				const cleanup = () => {
 					activeBatchPromises.delete(batchPromise)
 					pendingBatchCount--
-				})
+				}
+				batchPromise.then(cleanup, cleanup)
 			} finally {
 				release()
 			}

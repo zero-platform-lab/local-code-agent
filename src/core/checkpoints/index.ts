@@ -337,7 +337,13 @@ export async function checkpointRestore(
 		// I'd like to revisit this in the future and try to improve the
 		// task flow and the communication between the webview and the
 		// `Task` instance.
-		provider?.cancelTask()
+		// 待たない（待つと、取り消しの失敗が下の catch に入り、チェックポイントを止めてしまう）。
+		// 失敗はログに出す。
+		provider?.cancelTask().catch((error: unknown) => {
+			provider.log(
+				`[checkpointRestore] failed to cancel the task: ${error instanceof Error ? error.message : String(error)}`,
+			)
+		})
 	} catch (_err) {
 		provider?.log("[checkpointRestore] disabling checkpoints for this task")
 		task.enableCheckpoints = false

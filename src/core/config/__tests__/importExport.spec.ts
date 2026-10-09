@@ -235,6 +235,33 @@ describe("importExport", () => {
 			])
 		})
 
+		// 以前は待たずに書いていて、書き込みに失敗しても（Linux で鍵の保管先が無いときなど）成功と返していた。
+		it.each([
+			["setProviderSettings", "secrets unavailable"],
+			["setValue", "state write failed"],
+		] as const)("%s が失敗したら、成功と返さない", async (method, message) => {
+			;(vscode.window.showOpenDialog as Mock).mockResolvedValue([{ fsPath: "/mock/path/settings.json" }])
+			;(fs.readFile as Mock).mockResolvedValue(
+				JSON.stringify({
+					providerProfiles: {
+						currentApiConfigName: "test",
+						apiConfigs: { test: { apiProvider: "openai" as ProviderName, id: "test-id" } },
+					},
+					globalSettings: {},
+				}),
+			)
+			mockProviderSettingsManager.export.mockResolvedValue({ currentApiConfigName: "default", apiConfigs: {} })
+			mockProviderSettingsManager.listConfig.mockResolvedValue([])
+			mockContextProxy[method].mockRejectedValueOnce(new Error(message))
+
+			const result = await importSettings({
+				providerSettingsManager: mockProviderSettingsManager,
+				contextProxy: mockContextProxy,
+			})
+
+			expect(result).toEqual({ success: false, error: message })
+		})
+
 		it("should return success: false when file content is invalid", async () => {
 			;(vscode.window.showOpenDialog as Mock).mockResolvedValue([{ fsPath: "/mock/path/settings.json" }])
 

@@ -54,7 +54,8 @@ function makeManager(options: FakeManagerOptions = {}) {
 		state: options.state ?? "Standby",
 		handleSettingsChange: vi.fn(async () => {}),
 		initialize: vi.fn(async (_contextProxy: unknown) => ({ requiresRestart: false })),
-		startIndexing: vi.fn(() => {}),
+		// 本物と同じく promise を返す（本物は async。呼び出し側が .catch を付ける）
+		startIndexing: vi.fn(async () => {}),
 		stopIndexing: vi.fn(() => {}),
 		setWorkspaceEnabled: vi.fn(async (_enabled: boolean) => {}),
 		setAutoEnableDefault: vi.fn(async (_enabled: boolean) => {}),
@@ -478,6 +479,17 @@ describe("codeIndexMessageHandlers", () => {
 			expect(manager.setWorkspaceEnabled).toHaveBeenCalledExactlyOnceWith(true)
 			expect(manager.initialize).toHaveBeenCalledOnce()
 			expect(manager.startIndexing).toHaveBeenCalledOnce()
+		})
+
+		it("待たずに始めた索引づけが失敗したら、ログに出して受け止める", async () => {
+			const manager = makeManager({ state: "Standby", isInitialized: true })
+			manager.startIndexing.mockRejectedValueOnce(new Error("not initialized"))
+			const h = setup({ manager })
+
+			await dispatch(h.provider, msg("startIndexing"))
+			await new Promise((resolve) => setTimeout(resolve, 0))
+
+			expect(h.log).toHaveBeenCalledWith("[codeIndex] failed to start indexing: not initialized")
 		})
 
 		it("state が Error でも開始する", async () => {

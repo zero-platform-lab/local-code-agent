@@ -43,10 +43,15 @@ vi.mock("vscode", () => {
 
 // --- TerminalProcess モック（実 run はしない、イベントは本物の EventEmitter で流す） ----
 
+// 本物の run と同じく promise を返す。試験から失敗させられる。
+const fakeRun = vi.hoisted(() => ({ error: undefined as unknown }))
+
 class FakeTerminalProcess extends EventEmitter {
 	public command = ""
 	public isHot = false
-	public run = vi.fn()
+	public run = vi.fn(async (_command: string) => {
+		if (fakeRun.error !== undefined) throw fakeRun.error
+	})
 	public continue = vi.fn()
 	public abort = vi.fn()
 	constructor(public owner: unknown) {
@@ -110,6 +115,7 @@ function makeCallbacks() {
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 beforeEach(() => {
+	fakeRun.error = undefined
 	pWaitState.resolve = true
 	shellIntegrationMock.terminalTmpDirs.clear()
 	BaseTerminal.setTerminalZdotdir(false)
@@ -195,6 +201,32 @@ describe("Terminal - runCommand", () => {
 
 		proc.emit("continue")
 		await merged
+	})
+
+	it("コマンドの実行が失敗したら、このコマンドの promise を失敗させる（終わらないまま残さない）", async () => {
+		const error = new Error("executeCommand failed")
+		fakeRun.error = error
+		const log = vi.spyOn(console, "error").mockImplementation(() => {})
+		try {
+			const term = new Terminal(4, makeVscodeTerminal(), "/repo")
+
+			await expect(term.runCommand("ls", makeCallbacks())).rejects.toBe(error)
+			expect(log).toHaveBeenCalledWith("[Terminal 4] error:", error)
+		} finally {
+			log.mockRestore()
+		}
+	})
+
+	it("Error でない値で失敗しても、Error にして流す", async () => {
+		fakeRun.error = "boom"
+		const log = vi.spyOn(console, "error").mockImplementation(() => {})
+		try {
+			const term = new Terminal(5, makeVscodeTerminal(), "/repo")
+
+			await expect(term.runCommand("ls", makeCallbacks())).rejects.toThrow("boom")
+		} finally {
+			log.mockRestore()
+		}
 	})
 
 	it("コールバックが run 前に配線され、各イベントが届く", async () => {

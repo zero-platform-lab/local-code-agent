@@ -35,13 +35,26 @@ class WorkspaceTracker {
 		this.registerListeners()
 	}
 
+	/**
+	 * 作業フォルダのファイルの一覧を読み込む。
+	 *
+	 * **失敗をここで受け止める。** 呼び出し元は 2 か所とも待たずに呼ぶ（画面の起動時と、作業フォルダが
+	 * 変わったとき）。一覧を作る ripgrep が失敗すると、受け止められない例外として拡張ホストに残っていた。
+	 * 一覧が無くても、メンションの候補が出ないだけで動き続ける。
+	 */
 	async initializeFilePaths() {
 		// should not auto get filepaths for desktop since it would immediately show permission popup before cline ever creates a file
 		if (!this.cwd) {
 			return
 		}
 		const tempCwd = this.cwd
-		const [files, _] = await listFiles(tempCwd, true, MAX_INITIAL_FILES)
+		let files: string[]
+		try {
+			;[files] = await listFiles(tempCwd, true, MAX_INITIAL_FILES)
+		} catch (error) {
+			console.error("[WorkspaceTracker] failed to list files:", error)
+			return
+		}
 		if (this.prevWorkSpacePath !== tempCwd) {
 			return
 		}
@@ -102,7 +115,7 @@ class WorkspaceTracker {
 		)
 	}
 
-	private async workspaceDidReset() {
+	private workspaceDidReset() {
 		if (this.resetTimer) {
 			clearTimeout(this.resetTimer)
 		}

@@ -6,7 +6,6 @@ import { BaseTerminal } from "./BaseTerminal"
 import { BaseTerminalProcess } from "./BaseTerminalProcess"
 import { killDescendants } from "./killDescendants"
 import { buildShellInvocation } from "./shellInvocation"
-import { getShell } from "../../utils/shell"
 
 /** 利用者が止めたコマンドの終わり方。終了コードは無い。 */
 const STOPPED = { exitCode: undefined, signalName: "SIGKILL" }
@@ -57,10 +56,10 @@ export class ExecaTerminalProcess extends BaseTerminalProcess {
 				},
 			} as const
 
-			// **プロンプトでモデルに伝えたシェルで実行する**（getShell）。以前は `shell: true`（Node の
+			// **プロンプトでモデルに伝えたシェルで実行する**（BaseTerminal.getCommandShell）。以前は `shell: true`（Node の
 			// 既定。Windows なら cmd.exe、Linux なら /bin/sh）で実行し、PowerShell や bash の書き方で
 			// 書かれたコマンドが失敗していた。execaShellPath は、それを上書きする設定である。
-			const invocation = buildShellInvocation(BaseTerminal.getExecaShellPath() || getShell(), command)
+			const invocation = buildShellInvocation(BaseTerminal.getCommandShell(), command)
 			this.subprocess =
 				invocation.kind === "file"
 					? execa(invocation.file, invocation.args, {

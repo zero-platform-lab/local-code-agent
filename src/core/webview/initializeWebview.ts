@@ -44,6 +44,32 @@ function describeVisibility(visible: boolean | undefined): string {
 	return `[Webview] visibility: ${visible ? "visible" : "hidden"}`
 }
 
+/**
+ * 保存した端末の設定を、端末の層（`Terminal` の静的な値）へ適用する。
+ *
+ * 待たずに進めるので、失敗をここで受け止める。シェルの指定（`execaShellPath`）も適用する。
+ * 以前は設定を保存したときにしか適用しておらず、再起動すると既定のシェルに戻っていた。
+ */
+export function applyTerminalSettings(host: Pick<InitializeWebviewHost, "getState">): Promise<void> {
+	return host
+		.getState()
+		.then((state) => {
+			const {
+				terminalShellIntegrationTimeout = Terminal.defaultShellIntegrationTimeout,
+				terminalShellIntegrationDisabled = false,
+				terminalCommandDelay = 0,
+				terminalZdotdir = false,
+				execaShellPath,
+			} = state
+			Terminal.setShellIntegrationTimeout(terminalShellIntegrationTimeout as number)
+			Terminal.setShellIntegrationDisabled(terminalShellIntegrationDisabled as boolean)
+			Terminal.setCommandDelay(terminalCommandDelay as number)
+			Terminal.setTerminalZdotdir(terminalZdotdir as boolean)
+			Terminal.setExecaShellPath(execaShellPath as string | undefined)
+		})
+		.catch((error: unknown) => console.error("[initializeWebview] failed to apply terminal settings:", error))
+}
+
 export async function initializeWebview(
 	host: InitializeWebviewHost,
 	webviewView: vscode.WebviewView | vscode.WebviewPanel,
@@ -57,20 +83,8 @@ export async function initializeWebview(
 		setPanel(webviewView, "sidebar")
 	}
 
-	// Initialize out-of-scope variables that need to receive persistent
-	// global state values.
-	host.getState().then((state) => {
-		const {
-			terminalShellIntegrationTimeout = Terminal.defaultShellIntegrationTimeout,
-			terminalShellIntegrationDisabled = false,
-			terminalCommandDelay = 0,
-			terminalZdotdir = false,
-		} = state as Record<string, unknown>
-		Terminal.setShellIntegrationTimeout(terminalShellIntegrationTimeout as number)
-		Terminal.setShellIntegrationDisabled(terminalShellIntegrationDisabled as boolean)
-		Terminal.setCommandDelay(terminalCommandDelay as number)
-		Terminal.setTerminalZdotdir(terminalZdotdir as boolean)
-	})
+	// 失敗は中で受け止めるので、待たずに進める。
+	void applyTerminalSettings(host)
 
 	// Set up webview options with proper resource roots
 	const resourceRoots = [host.contextProxy.extensionUri]

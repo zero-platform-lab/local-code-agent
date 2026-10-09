@@ -28,6 +28,14 @@ vi.mock("@vscode/webview-ui-toolkit/react", () => ({
 		</label>
 	),
 	VSCodeLink: ({ children, href }: any) => <a href={href}>{children}</a>,
+	VSCodeTextField: ({ value, placeholder, onInput, "data-testid": dataTestId }: any) => (
+		<input
+			data-testid={dataTestId}
+			value={value}
+			placeholder={placeholder}
+			onChange={(e: any) => onInput?.({ target: { value: e.target.value } })}
+		/>
+	),
 }))
 
 // Mock UI components
@@ -158,6 +166,21 @@ describe("TerminalSettings", () => {
 			setting: "terminal.integrated.inheritEnv",
 			value: false,
 		})
+	})
+
+	it("コマンドを実行するシェルの指定を出し、書き換えを持ち帰る", () => {
+		render(<TerminalSettings {...defaultProps} execaShellPath="/bin/zsh" />)
+		const input = screen.getByTestId("terminal-execa-shell-path") as HTMLInputElement
+		expect(input.value).toBe("/bin/zsh")
+		expect(input.placeholder).toBe("settings:terminal.execaShellPath.placeholder")
+
+		fireEvent.change(input, { target: { value: "/bin/bash" } })
+		expect(mockSetCachedStateField).toHaveBeenCalledWith("execaShellPath", "/bin/bash")
+	})
+
+	it("シェルの指定が無ければ、欄は空（既定のシェルを使う）", () => {
+		render(<TerminalSettings {...defaultProps} />)
+		expect((screen.getByTestId("terminal-execa-shell-path") as HTMLInputElement).value).toBe("")
 	})
 
 	it("updates zdotdir when toggled", () => {

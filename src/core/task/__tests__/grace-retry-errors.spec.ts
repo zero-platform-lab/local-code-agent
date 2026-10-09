@@ -126,6 +126,8 @@ vi.mock("../../environment/getEnvironmentDetails", () => ({
 }))
 
 vi.mock("../../../utils/storage", () => ({
+	// 履歴の保存先。本物と同じく、別の保存先を指定していなければ既定の場所をそのまま返す。
+	getStorageBasePath: vi.fn(async (defaultPath: string) => defaultPath),
 	getTaskDirectoryPath: vi
 		.fn()
 		.mockImplementation((globalStoragePath, taskId) => Promise.resolve(`${globalStoragePath}/tasks/${taskId}`)),

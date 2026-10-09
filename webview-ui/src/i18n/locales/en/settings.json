@@ -531,6 +531,11 @@
 			"label": "Terminal command delay",
 			"description": "Adds a short pause after each command so the VS Code terminal can flush all output (bash/zsh: PROMPT_COMMAND sleep; PowerShell: start-sleep). Use only if you see missing tail output; otherwise leave at 0. <0>Learn more</0>"
 		},
+		"execaShellPath": {
+			"label": "Shell for running commands",
+			"placeholder": "Leave empty to use the shell of the VS Code default terminal",
+			"description": "Path of the shell the agent runs commands with (for example C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe or /bin/bash). The prompt also tells the model about this shell. With shell integration, commands run in the shell of the VS Code terminal and this setting has no effect."
+		},
 		"zdotdir": {
 			"label": "Enable ZDOTDIR handling",
 			"description": "Turn this on when zsh shell integration fails or conflicts with your dotfiles. <0>Learn more</0>"

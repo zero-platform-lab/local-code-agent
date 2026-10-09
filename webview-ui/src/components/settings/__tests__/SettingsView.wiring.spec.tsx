@@ -266,6 +266,7 @@ const fullState = () => ({
 	terminalShellIntegrationDisabled: true,
 	terminalCommandDelay: 0,
 	terminalZdotdir: true,
+	execaShellPath: "/bin/zsh",
 	terminalOutputPreviewSize: "large",
 	mcpEnabled: true,
 	maxOpenTabsContext: 30,
@@ -557,6 +558,7 @@ describe("SettingsView wiring", () => {
 				includeDiagnosticMessages: false,
 				includeTaskHistoryInEnhance: false,
 				enterBehavior: "newline",
+				execaShellPath: "/bin/zsh",
 			})
 			expect(vscode.postMessage).toHaveBeenCalledWith({
 				type: "upsertApiConfiguration",
@@ -581,6 +583,8 @@ describe("SettingsView wiring", () => {
 				allowedMaxCost: null,
 				enableCheckpoints: true,
 				terminalOutputPreviewSize: "medium",
+				// 空欄は既定のシェルに戻す意味。undefined だと JSON で消え、保存済みの指定が残る
+				execaShellPath: "",
 				includeDiagnosticMessages: true,
 				includeTaskHistoryInEnhance: true,
 				reasoningBlockCollapsed: true,

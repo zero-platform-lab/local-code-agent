@@ -3,6 +3,7 @@ import { getCapabilitiesSection } from "../sections/capabilities"
 import { getRulesSection, getCommandChainOperator } from "../sections/rules"
 import { McpHub } from "../../../services/mcp/McpHub"
 import * as shellUtils from "../../../utils/shell"
+import { BaseTerminal } from "../../../integrations/terminal/BaseTerminal"
 
 describe("addCustomInstructions", () => {
 	it("adds vscode language to custom instructions", async () => {
@@ -168,6 +169,19 @@ describe("getCommandChainOperator", () => {
 	it("returns && for WSL bash", () => {
 		vi.spyOn(shellUtils, "getShell").mockReturnValue("/bin/bash")
 		expect(getCommandChainOperator()).toBe("&&")
+	})
+
+	// 実行するシェルを変えたら、モデルにもそのシェルの書き方を伝える。以前はプロンプトだけが
+	// 既定のシェルを見ていて、指定した PowerShell で `&&` のコマンドが失敗した。
+	it("シェルの指定があれば、既定のシェルではなく指定したシェルに合わせる", () => {
+		vi.spyOn(shellUtils, "getShell").mockReturnValue("/bin/bash")
+		BaseTerminal.setExecaShellPath("C:\\Program Files\\PowerShell\\7\\pwsh.exe")
+		try {
+			expect(getCommandChainOperator()).toBe(";")
+			expect(getRulesSection("/test/path")).toContain("When you do chain commands, use `;`.")
+		} finally {
+			BaseTerminal.setExecaShellPath(undefined)
+		}
 	})
 })
 

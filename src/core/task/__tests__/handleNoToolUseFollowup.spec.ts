@@ -69,4 +69,32 @@ describe("handleAssistantToolUseFollowup", () => {
 		expect(host.stream.userMessageContent).toHaveLength(1)
 		expect(host.stream.userMessageContent[0].text).toContain("[ERROR] You did not use a tool")
 	})
+
+	// runInitiateTaskLoop の同じ文面の経路と区別するため、応答が何を含んでいたかをログに出す。
+	it.each([
+		[[{ type: "text" }, { type: "reasoning" }], "text,reasoning"],
+		[[], "none"],
+	])("ツールを使っていなければ、応答の中身の種類をログに出す（%j）", async (content, blocks) => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+		try {
+			await handleAssistantToolUseFollowup(makeHost({ content }).host as never)
+
+			expect(warn).toHaveBeenCalledExactlyOnceWith(
+				`[Task] the assistant message has no tool use (blocks: ${blocks})`,
+			)
+		} finally {
+			warn.mockRestore()
+		}
+	})
+
+	it("ツールを使っていれば、ログに出さない", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+		try {
+			await handleAssistantToolUseFollowup(makeHost({ content: [{ type: "tool_use" }] }).host as never)
+
+			expect(warn).not.toHaveBeenCalled()
+		} finally {
+			warn.mockRestore()
+		}
+	})
 })

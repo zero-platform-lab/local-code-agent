@@ -23,6 +23,8 @@ export interface RecordedRequest {
 	messages: Array<{ role: string; content: unknown }>
 	/** 送られてきた tool の名前一覧。 */
 	toolNames: string[]
+	/** この要求に返した応答（`text` / `error` / ツールの名前）。落ちたときに、何を返したかを読む。 */
+	served?: string
 }
 
 export interface FakeOpenAiServer {
@@ -115,19 +117,36 @@ const streamFor = (completion: Exclude<FakeCompletion, { kind: "error" }>, callI
 }
 
 /**
- * 記録したリクエストを、落ちたときに読める形にする（番号・メッセージ数・最初と最後の抜粋）。
+ * 記録したリクエストを、落ちたときに読める形にする。
  *
- * CI でまれに、ほかのタスク向けの応答を受け取ったり、リクエストが 1 回多くなったりする
- * （原因は未特定。単独でも、CPU を混ませても再現しない）。最初のメッセージで、どのタスクの
- * リクエストかが分かる。
+ * 各リクエストは、番号・メッセージ数・返した応答・最初と最後の抜粋を 1 行で出す。最後の
+ * リクエストだけは、メッセージの並び（役割・ツールの呼び出し・中身の抜粋）をすべて出す。
+ *
+ * CI でまれに、リクエストが 1 回多くなる。2026-10-09 のログでは、要求はすべて同じタスクのもので、
+ * 2 回目に `attempt_completion` を返したのに、拡張は「ツールを使っていない」と扱っていた。
+ * 拡張がその応答をどう履歴に残したかを、最後のリクエストのメッセージの並びで読む。
  */
-export const describeRequests = (requests: RecordedRequest[], firstIndex = 0): string =>
-	requests
-		.map(({ messages }, index) => {
-			const excerpt = (message: unknown) => JSON.stringify(message)?.slice(0, 200)
-			return `#${firstIndex + index} messages=${messages.length} first=${excerpt(messages[0])} last=${excerpt(messages.at(-1))}`
+export const describeRequests = (requests: RecordedRequest[], firstIndex = 0): string => {
+	const excerpt = (value: unknown, length = 200) => JSON.stringify(value)?.slice(0, length)
+	const lines = requests.map(
+		({ messages, served }, index) =>
+			`#${firstIndex + index} messages=${messages.length} served=${served ?? "?"} first=${excerpt(messages[0])} last=${excerpt(messages.at(-1))}`,
+	)
+	const last = requests.at(-1)
+	if (last) {
+		lines.push(`messages of #${firstIndex + requests.length - 1}:`)
+		last.messages.forEach((message, index) => {
+			const { role, content, ...rest } = message as { role: string; content: unknown; [key: string]: unknown }
+			const toolCalls = (rest.tool_calls as Array<{ function?: { name?: string } }> | undefined)
+				?.map((call) => call.function?.name)
+				.join(",")
+			lines.push(
+				`  [${index}] ${role}${toolCalls ? ` tool_calls=${toolCalls}` : ""}${rest.tool_call_id ? ` tool_call_id=${String(rest.tool_call_id)}` : ""} ${excerpt(content, 160)}`,
+			)
 		})
-		.join("\n")
+	}
+	return lines.join("\n")
+}
 
 export const startFakeOpenAiServer = async (): Promise<FakeOpenAiServer> => {
 	const queue: FakeCompletion[] = []
@@ -148,14 +167,18 @@ export const startFakeOpenAiServer = async (): Promise<FakeOpenAiServer> => {
 		}
 		const messages = parsed.messages ?? []
 
-		requests.push({
+		const recorded: RecordedRequest = {
 			model: parsed.model,
 			systemPrompt: messages.find((message) => message.role === "system")?.content as string | undefined,
 			messages: messages.filter((message) => message.role !== "system"),
 			toolNames: (parsed.tools ?? []).map((tool) => tool.function?.name ?? "").filter(Boolean),
-		})
+		}
+		requests.push(recorded)
 
 		const completion = queue.shift() ?? DEFAULT_COMPLETION
+		recorded.served =
+			(completion.kind === "tool" ? `tool:${completion.name}` : completion.kind) +
+			(completion === DEFAULT_COMPLETION ? " (default)" : "")
 
 		if (completion.kind === "error") {
 			response.writeHead(completion.status, { "Content-Type": "application/json" })

@@ -36,6 +36,10 @@ export async function handleAssistantToolUseFollowup(host: HandleAssistantToolUs
 	}
 
 	host.graceRetry.noToolUse++
+	// runInitiateTaskLoop の同じ文面の経路と区別する。応答が何を含んでいたかも出す。
+	console.warn(
+		`[Task] the assistant message has no tool use (blocks: ${host.stream.assistantMessageContent.map((block) => block.type).join(",") || "none"})`,
+	)
 
 	// Only show error and count toward mistake limit after 2 consecutive failures
 	if (host.graceRetry.noToolUse >= 2) {

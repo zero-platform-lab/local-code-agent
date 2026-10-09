@@ -348,7 +348,9 @@
 		"triggerLabel_zero": "0 auto-approve",
 		"triggerLabel_one": "1 auto-approved",
 		"triggerLabel_other": "{{count}} auto-approved",
-		"triggerLabelAll": "All auto-approved"
+		"triggerLabelAll": "All auto-approved",
+		"selectAll": "Select all",
+		"selectNone": "Select none"
 	},
 	"reasoning": {
 		"thinking": "Thinking",

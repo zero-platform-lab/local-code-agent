@@ -315,6 +315,43 @@ describe("Cline", () => {
 		}))
 	})
 
+	describe("constructor — 待たずに始めたタスクの失敗", () => {
+		// 以前は void で始めていて、失敗が受け止められない例外として拡張ホストに残っていた。
+		it("止めていないのに始められなかったら、ログに出す", async () => {
+			const error = new Error("boom")
+			const start = vi
+				.spyOn(Task.prototype as unknown as { startTask(): Promise<void> }, "startTask")
+				.mockRejectedValue(error)
+			const log = vi.spyOn(console, "error").mockImplementation(() => {})
+			try {
+				const task = new Task({ provider: mockProvider, apiConfiguration: mockApiConfig, task: "t" })
+				await new Promise((resolve) => setTimeout(resolve, 0))
+
+				expect(log).toHaveBeenCalledWith(`[Task#${task.taskId}] failed to start:`, error)
+			} finally {
+				start.mockRestore()
+				log.mockRestore()
+			}
+		})
+
+		it("止めたことによる失敗は、ログに出さない（ふつうの流れ）", async () => {
+			const start = vi
+				.spyOn(Task.prototype as unknown as { startTask(): Promise<void> }, "startTask")
+				.mockRejectedValue(new Error("[Agent#say] task aborted"))
+			const log = vi.spyOn(console, "error").mockImplementation(() => {})
+			try {
+				const task = new Task({ provider: mockProvider, apiConfiguration: mockApiConfig, task: "t" })
+				task.abort = true
+				await new Promise((resolve) => setTimeout(resolve, 0))
+
+				expect(log).not.toHaveBeenCalledWith(expect.stringContaining("failed to start"), expect.anything())
+			} finally {
+				start.mockRestore()
+				log.mockRestore()
+			}
+		})
+	})
+
 	describe("constructor", () => {
 		it("should always have diff strategy defined", async () => {
 			const cline = new Task({

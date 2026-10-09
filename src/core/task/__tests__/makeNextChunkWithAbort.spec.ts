@@ -65,3 +65,42 @@ describe("makeNextChunkWithAbort", () => {
 		expect(iterator.next).toHaveBeenCalledTimes(2)
 	})
 })
+
+describe("makeNextChunkWithAbort — 受信の失敗", () => {
+	it("受信が失敗しても、受け止められない例外を残さない（後片付けの Promise も受け止める）", async () => {
+		const unhandled = vi.fn()
+		process.on("unhandledRejection", unhandled)
+		try {
+			const controller = new AbortController()
+			const iterator = { next: () => Promise.reject(new Error("stream broke")) }
+			const next = makeNextChunkWithAbort(iterator as never, () => controller)
+
+			await expect(next()).rejects.toThrow("stream broke")
+			// 受け止められない例外は、マイクロタスクが流れた後に報告される
+			await new Promise((resolve) => setTimeout(resolve, 20))
+
+			expect(unhandled).not.toHaveBeenCalled()
+		} finally {
+			process.off("unhandledRejection", unhandled)
+		}
+	})
+
+	it("受信が終わったら、中止の見張りを外す（成功でも失敗でも）", async () => {
+		for (const outcome of ["resolve", "reject"] as const) {
+			const controller = new AbortController()
+			const remove = vi.spyOn(controller.signal, "removeEventListener")
+			const iterator = {
+				next: () =>
+					outcome === "resolve"
+						? Promise.resolve({ done: false, value: "X" })
+						: Promise.reject(new Error("x")),
+			}
+			const next = makeNextChunkWithAbort(iterator as never, () => controller)
+
+			await next().catch(() => undefined)
+			await Promise.resolve()
+
+			expect(remove).toHaveBeenCalledWith("abort", expect.any(Function))
+		}
+	})
+})

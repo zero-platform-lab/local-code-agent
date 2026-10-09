@@ -9,11 +9,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest"
 
 // fs/promises をモック（namespace import に対応して named も default も用意）
-vi.mock("fs/promises", () => ({
-	default: { stat: vi.fn(), readFile: vi.fn() },
-	stat: vi.fn(),
-	readFile: vi.fn(),
-}))
+// 既定のエクスポートと名前付きのエクスポートは、同じ偽物を指す。別々にすると、試験が設定した側と
+// 製品が使う側が食い違う（McpHub.spec.ts で、ときどき 35 件がまとめて失敗した）。
+vi.mock("fs/promises", () => {
+	const fns = { stat: vi.fn(), readFile: vi.fn() }
+	return { default: fns, ...fns }
+})
 
 // i18n は「キー＋主要オプション」を返す薄いモック（初期化不要・文言に依存しない）
 vi.mock("../../../../i18n", () => ({

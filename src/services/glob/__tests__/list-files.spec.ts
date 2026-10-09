@@ -2,18 +2,8 @@ import * as path from "path"
 import * as childProcess from "child_process"
 import { listFiles } from "../list-files"
 
-vi.mock("child_process")
-vi.mock("fs")
-vi.mock("vscode", () => ({
-	env: {
-		appRoot: "/mock/vscode/app/root",
-	},
-}))
-
-vi.mock("../../ripgrep", () => ({
-	getBinPath: vi.fn().mockResolvedValue("/mock/path/to/rg"),
-}))
-
+// child_process・fs・vscode・ripgrep は、下でまとめて 1 回だけ模す。同じモジュールを 2 回模すと、
+// どちらが効くかが分かりにくい（McpHub.spec.ts では、ときどき 35 件がまとめて失敗した）。
 vi.mock("../list-files", async () => {
 	const actual = await vi.importActual("../list-files")
 	return {

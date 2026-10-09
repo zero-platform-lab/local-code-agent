@@ -96,6 +96,9 @@ fi
 
 # code-qa.yml: check-translations
 run_step "i18n (find-missing-translations)" node scripts/find-missing-translations.js
+# コードが引く翻訳のキーと差し込む値を、翻訳ファイルと突き合わせる。キーの文字列がそのまま出る誤りは、
+# 型検査も試験も通る（拡張と画面で翻訳ファイルが分かれていて、片方にしか無いキーが見つかった）。
+run_step "i18n (keys and values in code)" node scripts/check-i18n-usage.mjs
 # code-qa.yml: knip
 run_step "knip" $pnpm_cmd knip
 # prettier。--write ではなく --check なので、このゲートがファイルを書き換えることはない。

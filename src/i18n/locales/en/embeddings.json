@@ -47,5 +47,6 @@
 		"indexingRequiresWorkspace": "Indexing requires an open workspace folder",
 		"indexingStopped": "Indexing stopped by user.",
 		"indexingStoppedPartial": "Indexing stopped. Partial index data preserved."
-	}
+	},
+	"textWithPrefixExceedsTokenLimit": "Text at index {{index}} would exceed the maximum token limit with the query prefix ({{estimatedTokens}} > {{maxTokens}}). Using it without the prefix."
 }

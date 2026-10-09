@@ -7,21 +7,12 @@ import { readFile } from "fs/promises"
 import { Node } from "web-tree-sitter"
 
 // Override Jest-based fs/promises mock with vitest-compatible version
-vi.mock("fs/promises", () => ({
-	default: {
-		readFile: vi.fn(),
-		writeFile: vi.fn(),
-		mkdir: vi.fn(),
-		access: vi.fn(),
-		rename: vi.fn(),
-		constants: {},
-	},
-	readFile: vi.fn(),
-	writeFile: vi.fn(),
-	mkdir: vi.fn(),
-	access: vi.fn(),
-	rename: vi.fn(),
-}))
+// 既定のエクスポートと名前付きのエクスポートは、同じ偽物を指す。別々にすると、試験が設定した側と
+// 製品が使う側が食い違う（McpHub.spec.ts で、ときどき 35 件がまとめて失敗した）。
+vi.mock("fs/promises", () => {
+	const fns = { readFile: vi.fn(), writeFile: vi.fn(), mkdir: vi.fn(), access: vi.fn(), rename: vi.fn() }
+	return { default: { ...fns, constants: {} }, ...fns }
+})
 
 vi.mock("../../../tree-sitter/languageParser")
 vi.mock("../../../tree-sitter/markdownParser")

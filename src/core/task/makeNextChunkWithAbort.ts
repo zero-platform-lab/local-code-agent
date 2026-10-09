@@ -24,7 +24,11 @@ export function makeNextChunkWithAbort<T>(
 					const onAbort = () => reject(new Error("Request cancelled by user"))
 					signal.addEventListener("abort", onAbort, { once: true })
 					// このチャンクが先に解決したら不要になったリスナを外す（長いストリームでの蓄積を防ぐ）。
-					void nextPromise.finally(() => signal.removeEventListener("abort", onAbort))
+					// finally は新しい Promise を作り、nextPromise が失敗すると同じく失敗する。その失敗は
+					// Promise.race の側で受け止めるので、こちらは受け止めて捨てる（受け止めないと、拡張ホストに
+					// 受け止められない例外が残る）。
+					const removeListener = () => signal.removeEventListener("abort", onAbort)
+					nextPromise.then(removeListener, removeListener)
 				}
 			})
 			return await Promise.race([nextPromise, abortPromise])

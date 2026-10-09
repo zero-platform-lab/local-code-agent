@@ -299,7 +299,9 @@
 		"triggerLabel_zero": "0個の自動承認",
 		"triggerLabel_one": "1個の自動承認済み",
 		"triggerLabel_other": "{{count}}個の自動承認済み",
-		"triggerLabelAll": "すべて自動承認済み"
+		"triggerLabelAll": "すべて自動承認済み",
+		"selectAll": "すべて選ぶ",
+		"selectNone": "すべて外す"
 	},
 	"reasoning": {
 		"thinking": "考え中",

@@ -308,7 +308,8 @@
 		},
 		"setReasoningLevel": "推論労力を有効にする",
 		"testConnection": "接続テスト",
-		"testingConnection": "テスト中…"
+		"testingConnection": "テスト中…",
+		"testConnectionDiagnostics": "詳細（送受信の内容）"
 	},
 	"checkpoints": {
 		"timeout": {

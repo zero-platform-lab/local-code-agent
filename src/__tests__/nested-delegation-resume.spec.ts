@@ -163,6 +163,7 @@ describe("Nested delegation resume (A → B → C)", () => {
 			historyItem: { parentTaskId: "B" },
 			providerRef: { deref: () => provider },
 			say: vi.fn().mockResolvedValue(undefined),
+			restoredValuesIn: vi.fn().mockReturnValue([]),
 			emit: vi.fn(),
 			tokenUsageTracker: {
 				getTokenUsage: vi.fn(() => ({})),
@@ -214,6 +215,7 @@ describe("Nested delegation resume (A → B → C)", () => {
 			historyItem: { parentTaskId: "A" },
 			providerRef: { deref: () => provider },
 			say: vi.fn().mockResolvedValue(undefined),
+			restoredValuesIn: vi.fn().mockReturnValue([]),
 			emit: vi.fn(),
 			tokenUsageTracker: {
 				getTokenUsage: vi.fn(() => ({})),

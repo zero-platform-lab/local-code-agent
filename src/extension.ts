@@ -43,6 +43,7 @@ import { initializeI18n, t } from "./i18n"
 import { sessionMapping } from "./services/pii/maskConversation"
 import { setMappingStorageRoot } from "./core/ignore/AgentIgnoreController"
 import { FileMappingController, setFileMappingController } from "./services/pii/fileMapping"
+import { installBundledModelOnStartup } from "./services/pii/nerModelInstall"
 import { DEFAULT_FILE_MAPPING_LIMITS } from "./services/pii/fileMappingStore"
 import { piiMaskerFor } from "./core/webview/promptMessageHandlers"
 
@@ -282,6 +283,13 @@ export async function activate(context: vscode.ExtensionContext) {
 		},
 	})
 	setFileMappingController(fileMapping)
+
+	// 同梱版なら、第 2 層のモデルを既定の場所へ写しておく（`FR-PII-23k`）。拡張を次の版の同梱しない
+	// 配布物で更新しても、第 2 層が止まらないようにするため。
+	void installBundledModelOnStartup(
+		() => contextProxy.getValue("piiMasking")?.properNouns?.modelPath,
+		(line) => outputChannel.appendLine(line),
+	)
 	setMappingStorageRoot(fileMapping.storageRoot)
 	context.subscriptions.push(...fileMapping.start())
 	registerFileMappingCommands(

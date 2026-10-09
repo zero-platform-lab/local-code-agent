@@ -5,6 +5,7 @@ import {
 	createAllocator,
 	planMasking,
 	unmaskText,
+	unmaskTextWithValues,
 	type MaskOptions,
 	type PlaceholderAllocator,
 } from "./maskText"
@@ -79,6 +80,11 @@ export class PiiMapping implements PlaceholderAllocator {
 	/** 伏せ字を元の値へ戻す（`FR-PII-02a`）。割り当てたものだけを戻す（`FR-PII-08a`）。 */
 	restore(text: string): string {
 		return unmaskText(text, this.allocator.table)
+	}
+
+	/** 伏せ字を元の値へ戻し、戻した値も返す。チャットの表示に使う（`FR-PII-19b`）。 */
+	restoreWithValues(text: string): { text: string; values: string[] } {
+		return unmaskTextWithValues(text, this.allocator.table)
 	}
 
 	/**

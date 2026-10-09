@@ -66,23 +66,32 @@ fi
 names=()
 results=()
 durations=()
+logs=()
 failed=0
+
+# 段ごとの出力をファイルにも残す。失敗した段のログだけを残し、まとめに場所を出す。時々しか
+# 失敗しない試験は、あとから実行し直しても再現しないので、そのときの出力が無いと原因を追えない。
+logdir=$(mktemp -d "${TMPDIR:-/tmp}/ci-local.XXXXXX")
 
 run_step() {
   local name="$1"
   shift
   local start end status
   printf '\n\033[1;34m▶ %s\033[0m\n' "$name"
+  local logfile="$logdir/$(printf '%02d' "${#names[@]}")-${name//[^A-Za-z0-9]/_}.log"
   start=$SECONDS
-  "$@"
-  status=$?
+  "$@" 2>&1 | tee "$logfile"
+  status=${PIPESTATUS[0]}
   end=$SECONDS
   names+=("$name")
   durations+=("$((end - start))")
   if [ $status -eq 0 ]; then
     results+=("PASS")
+    logs+=("")
+    rm -f "$logfile"
   else
     results+=("FAIL")
+    logs+=("$logfile")
     failed=1
   fi
   return 0
@@ -156,9 +165,11 @@ for i in "${!names[@]}"; do
   if [ "${results[$i]}" = "PASS" ]; then
     printf '  \033[32m✔ PASS\033[0m  %-34s %ss\n' "${names[$i]}" "${durations[$i]}"
   else
-    printf '  \033[31m✘ FAIL\033[0m  %-34s %ss\n' "${names[$i]}" "${durations[$i]}"
+    printf '  \033[31m✘ FAIL\033[0m  %-34s %ss  %s\n' "${names[$i]}" "${durations[$i]}" "${logs[$i]}"
   fi
 done
+# 全段が通ったら、ログの置き場ごと消す（失敗した段のログだけが残っている）。
+rmdir "$logdir" 2>/dev/null || true
 
 if [ $STRICT -eq 0 ]; then
   printf '\n\033[2m※ turbo キャッシュ有効。0秒のステップは cache hit で再検査していない。\n'

@@ -10,6 +10,8 @@ import type {
 } from "./types"
 import { DEFAULT_SHELL_INTEGRATION_TIMEOUT_MS } from "@openai-agent/types"
 
+import { getShell } from "../../utils/shell"
+
 export abstract class BaseTerminal implements AgentTerminal {
 	public readonly provider: AgentTerminalProvider
 	public readonly id: number
@@ -235,5 +237,17 @@ export abstract class BaseTerminal implements AgentTerminal {
 
 	public static getExecaShellPath(): string | undefined {
 		return BaseTerminal.execaShellPath
+	}
+
+	/**
+	 * コマンドを実行するシェル。利用者の指定（`execaShellPath`）があればそれ、無ければ VS Code の
+	 * 既定のターミナルのシェル。
+	 *
+	 * **実行と、モデルへ伝えるシェルを同じ関数で決める。** 以前は実行だけが指定を見て、プロンプトは
+	 * `getShell()` を見ていた。シェルを変えると、モデルは元のシェルの書き方（`;` と `&&` の
+	 * 使い分けなど）でコマンドを書き、指定したシェルで失敗した。
+	 */
+	public static getCommandShell(): string {
+		return BaseTerminal.execaShellPath || getShell()
 	}
 }

@@ -71,6 +71,7 @@ export function buildState(stateValues: AgentSettings, extras: StateExtras): Sta
 		terminalShellIntegrationDisabled: stateValues.terminalShellIntegrationDisabled ?? true,
 		terminalCommandDelay: stateValues.terminalCommandDelay ?? 0,
 		terminalZdotdir: stateValues.terminalZdotdir ?? false,
+		execaShellPath: stateValues.execaShellPath,
 		// 保存済みの mode が解決できないときは既定へ落とす。`??` は null/undefined しか
 		// 拾わないため、削除された組み込みモード（architect など）の slug が残っていると
 		// そのまま通ってしまう。その状態では isToolAllowedForMode の `if (!mode) return false`

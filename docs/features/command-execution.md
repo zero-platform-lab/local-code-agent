@@ -57,8 +57,11 @@ VS Code のターミナルでは、`git` がページャ（`less`）を起動し
 ### プロンプトで伝えたシェルで実行する
 
 LLM に伝えるシェル（システムプロンプトの「Default Shell」と、連結の書き方の指示）と、
-コマンドを実行するシェルを、同じ関数（`src/utils/shell.ts` の `getShell`）で決める。
-食い違うと、LLM が書いたコマンドを別のシェルが実行して失敗する。
+コマンドを実行するシェルを、同じ関数（`src/integrations/terminal/BaseTerminal.ts` の
+`getCommandShell`）で決める。利用者の指定（`execaShellPath`）があればそれを、無ければ
+VS Code の既定のシェル（`src/utils/shell.ts` の `getShell`）を使う。食い違うと、LLM が
+書いたコマンドを別のシェルが実行して失敗する。`getShell` を直接呼ぶ箇所は試験で固定している
+（`src/integrations/terminal/__tests__/commandShell.invariants.spec.ts`）。
 
 - **シェルは VS Code が既定にしているもの（`vscode.env.shell`）を第一に使う。** 既定の
   プロファイル（`terminal.integrated.defaultProfile.*`）が空でも、VS Code は内部の決まりで
@@ -70,7 +73,10 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
 - **シェル統合を使わない経路（execa）も、このシェルで実行する。** 以前は `shell: true`
   （Node の既定。Windows なら `cmd.exe`、Linux なら `/bin/sh`）で実行していた。LLM は
   PowerShell や bash の書き方で書くので、区切り文字（`;`）や `Remove-Item`、`[[ … ]]` が
-  失敗し、LLM は書き方を変えてやり直していた。`execaShellPath` は、これを上書きする設定である。
+  失敗し、LLM は書き方を変えてやり直していた。
+- **使うシェルは、設定画面の「ターミナル」で指定できる**（`FR-CMD-06`、`execaShellPath`）。
+  空にすると既定のシェルに戻る。保存した指定は、起動したときにも適用する。効くのはシェル統合を
+  使わない経路（execa、既定）だけで、VS Code のターミナルは VS Code の既定のシェルで動く。
 - **出力は UTF-8 にそろえる**（`src/integrations/terminal/shellInvocation.ts`）。日本語の
   Windows では、出力が Shift_JIS（コードページ 932）になり、拡張が UTF-8 として読むと
   文字化けしていた。PowerShell は `-Command` の前で出力の文字コードを UTF-8 に切り替え、
@@ -140,6 +146,7 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
 | VS Code の既定のシェルを使うこと    | `src/utils/__tests__/shell.spec.ts`                                |
 | ターミナルを使い続けること          | `src/core/tools/__tests__/ExecuteCommandTool.invariants.spec.ts`   |
 | プロンプトの書き分け                | `src/core/prompts/__tests__/sections.spec.ts`                      |
+| 使うシェルの指定                    | `src/core/webview/__tests__/initializeWebview.config.spec.ts`      |
 | 出力が会話へ戻ること                | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                   |
 | 非ゼロの終了コードが LLM へ戻ること | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                  |
 
@@ -149,4 +156,3 @@ LLM に伝えるシェル（システムプロンプトの「Default Shell」と
 - LLM がバックグラウンドのコマンドを止める手段が無い。止められるのは利用者だけである。
 - Windows での動作を確かめる手段が無い（`requirements.md` の 5.2）。PowerShell と `cmd.exe` の
   起動の形と、出力の UTF-8 化は、Windows の実機で確かめる必要がある。
-- `execaShellPath` は画面に出ておらず、拡張を起動し直すと反映されない（`FR-CMD-06`）。

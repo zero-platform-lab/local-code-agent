@@ -69,13 +69,19 @@ vi.mock("execa", () => ({
 }))
 
 // Mock fs/promises
-vi.mock("fs/promises", () => ({
-	mkdir: vi.fn().mockResolvedValue(undefined),
-	writeFile: vi.fn().mockResolvedValue(undefined),
-	readFile: vi.fn().mockResolvedValue("[]"),
-	unlink: vi.fn().mockResolvedValue(undefined),
-	rmdir: vi.fn().mockResolvedValue(undefined),
-}))
+vi.mock("fs/promises", () => {
+	// default と名前付きは同じ関数を指す。default が無いと、`import fs from "fs/promises"` で読む
+	// 処理（スキルの管理など）が初期化に失敗し、試験の外でログだけが出る。
+	const fns = {
+		mkdir: vi.fn().mockResolvedValue(undefined),
+		writeFile: vi.fn().mockResolvedValue(undefined),
+		readFile: vi.fn().mockResolvedValue("[]"),
+		unlink: vi.fn().mockResolvedValue(undefined),
+		rmdir: vi.fn().mockResolvedValue(undefined),
+		access: vi.fn().mockResolvedValue(undefined),
+	}
+	return { default: fns, ...fns }
+})
 
 // Mock mentions
 vi.mock("../../mentions", () => ({

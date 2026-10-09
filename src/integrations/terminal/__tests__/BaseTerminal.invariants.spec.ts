@@ -8,12 +8,13 @@
 //   - 出力の巨大化は RLE + 打ち切りで抑える
 //   - static な設定値はセッタ経由でのみ変わり、取得は一貫している
 //
-// BaseTerminal は abstract なので最小の具象サブクラスで検証する。vscode も execa も
-// 触らない純粋なクラスなのでモックは不要（プロセスは全て贋物のイベントエミッタ）。
+// BaseTerminal は abstract なので最小の具象サブクラスで検証する。execa を触らないクラスなので
+// モックは不要（プロセスは全て贋物のイベントエミッタ）。既定のシェルだけは、試験の中で差し替える。
 
 import { describe, it, expect, beforeEach, vi } from "vitest"
 
 import { BaseTerminal } from "../BaseTerminal"
+import * as shellUtils from "../../../utils/shell"
 import type { AgentTerminalCallbacks, AgentTerminalProcess, AgentTerminalProcessResultPromise } from "../types"
 
 // --- テスト用の最小具象ターミナル -------------------------------------------
@@ -278,5 +279,19 @@ describe("BaseTerminal - static 設定値のセッタ/ゲッタ", () => {
 		expect(BaseTerminal.getExecaShellPath()).toBe("/bin/zsh")
 		BaseTerminal.setExecaShellPath(undefined)
 		expect(BaseTerminal.getExecaShellPath()).toBeUndefined()
+	})
+
+	it("コマンドを実行するシェルは、指定があればそれ、無ければ（空欄も）既定のシェル", () => {
+		const shell = vi.spyOn(shellUtils, "getShell").mockReturnValue("/bin/bash")
+		try {
+			BaseTerminal.setExecaShellPath("/bin/zsh")
+			expect(BaseTerminal.getCommandShell()).toBe("/bin/zsh")
+			// 設定画面で欄を空にすると、空文字が届く
+			BaseTerminal.setExecaShellPath("")
+			expect(BaseTerminal.getCommandShell()).toBe("/bin/bash")
+		} finally {
+			BaseTerminal.setExecaShellPath(undefined)
+			shell.mockRestore()
+		}
 	})
 })

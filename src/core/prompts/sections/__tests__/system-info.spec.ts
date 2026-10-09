@@ -99,4 +99,14 @@ describe("getSystemInfoSection", () => {
 		expect(mockOsName).toHaveBeenCalledTimes(1)
 		expect(second).toContain("Operating System: linux 5.15.0")
 	})
+
+	it("シェルの指定があれば、既定のシェルではなく指定したシェルを伝える", async () => {
+		mockOsName.mockReturnValue("Ubuntu 22.04")
+		const getSystemInfoSection = await loadSection()
+		// 読み込み直したので、同じ読み込みの BaseTerminal に指定する
+		const { BaseTerminal } = await import("../../../../integrations/terminal/BaseTerminal")
+		BaseTerminal.setExecaShellPath("/bin/zsh")
+
+		expect(getSystemInfoSection(mockCwd)).toContain("Default Shell: /bin/zsh")
+	})
 })

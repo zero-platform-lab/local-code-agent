@@ -29,17 +29,27 @@ vi.mock("p-wait-for", () => ({
 	default: vi.fn().mockResolvedValue(undefined),
 }))
 
-vi.mock("fs/promises", () => ({
-	mkdir: vi.fn().mockResolvedValue(undefined),
-	writeFile: vi.fn().mockResolvedValue(undefined),
-	readFile: vi.fn().mockResolvedValue(""),
-	unlink: vi.fn().mockResolvedValue(undefined),
-	rmdir: vi.fn().mockResolvedValue(undefined),
-}))
+vi.mock("fs/promises", () => {
+	// default と名前付きは同じ関数を指す。default が無いと、`import fs from "fs/promises"` で読む
+	// 処理（スキルの管理など）が初期化に失敗し、試験の外でログだけが出る。
+	const fns = {
+		mkdir: vi.fn().mockResolvedValue(undefined),
+		writeFile: vi.fn().mockResolvedValue(undefined),
+		readFile: vi.fn().mockResolvedValue(""),
+		unlink: vi.fn().mockResolvedValue(undefined),
+		rmdir: vi.fn().mockResolvedValue(undefined),
+		access: vi.fn().mockResolvedValue(undefined),
+	}
+	return { default: fns, ...fns }
+})
 
 vi.mock("../../../utils/safeWriteJson")
 
+// タスク履歴の初期化（TaskHistoryStore）が保存先を尋ねる。以前は返す関数が無く、初期化が
+// 試験のたびに失敗してログを出していた。本物と同じく、別の保存先を指定していなければ既定の
+// 場所をそのまま返す（fs/promises はモックなので、ファイルは書かれない）。
 vi.mock("../../../utils/storage", () => ({
+	getStorageBasePath: vi.fn(async (defaultPath: string) => defaultPath),
 	getSettingsDirectoryPath: vi.fn().mockResolvedValue("/test/settings/path"),
 	getTaskDirectoryPath: vi.fn().mockResolvedValue("/test/task/path"),
 	getGlobalStoragePath: vi.fn().mockResolvedValue("/test/storage/path"),

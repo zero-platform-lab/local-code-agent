@@ -148,7 +148,7 @@ export const fileEditorMessageHandlers: Partial<Record<WebviewMessage["type"], F
 	},
 
 	openMention: async (provider, message) => {
-		openMention(resolveCurrentCwd(provider), message.text)
+		await openMention(resolveCurrentCwd(provider), message.text)
 	},
 
 	openExternal: async (_provider, message) => {

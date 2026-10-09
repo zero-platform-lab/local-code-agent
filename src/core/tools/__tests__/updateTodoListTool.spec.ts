@@ -402,6 +402,25 @@ describe("UpdateTodoListTool.execute", () => {
 		expect(cb.askApproval).not.toHaveBeenCalled()
 	})
 
+	it("書き換えを知らせる say が失敗したら（止めたときなど）、handleError に委譲し、リストは書き換えない", async () => {
+		const host = makeHost()
+		const aborted = new Error("task aborted")
+		host.say = vi.fn(async () => {
+			throw aborted
+		})
+		const before = host.todoList
+		const cb = makeCb(true)
+		cb.askApproval = vi.fn(async () => {
+			setPendingTodoList([{ id: "1", content: "E", status: "pending" }] as any)
+			return true
+		})
+
+		await updateTodoListTool.execute({ todos: "[ ] original" }, host, cb as any)
+
+		expect(cb.handleError).toHaveBeenCalledWith("update todo list", aborted)
+		expect(host.todoList).toBe(before)
+	})
+
 	it("実行中の例外は handleError に委譲する", async () => {
 		const host = makeHost()
 		const boom = new Error("approval boom")

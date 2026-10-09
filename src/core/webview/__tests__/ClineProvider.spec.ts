@@ -408,6 +408,24 @@ describe("ClineProvider", () => {
 		expect(mockWebviewView.webview.html).toContain("<!DOCTYPE html>")
 	})
 
+	// コンストラクタの中で待たずに保存するので、失敗はログに出して受け止める。
+	test("埋め込みモデルの一覧を保存できなくても、ログに出して作り終える", async () => {
+		const contextProxy = new ContextProxy(mockContext)
+		vi.spyOn(contextProxy, "setValue").mockRejectedValueOnce(new Error("store failed"))
+
+		provider = new ClineProvider(mockContext, mockOutputChannel, "sidebar", contextProxy, {
+			taskFactory: fakeTaskFactory as any,
+		})
+
+		await vi.waitFor(() =>
+			expect(mockOutputChannel.appendLine).toHaveBeenCalledWith(
+				expect.stringContaining(
+					"[ClineProvider] failed to save the embedding model profiles: Error: store failed",
+				),
+			),
+		)
+	})
+
 	test("resolveWebviewView sets up webview correctly in development mode even if local server is not running", async () => {
 		provider = new ClineProvider(
 			{ ...mockContext, extensionMode: vscode.ExtensionMode.Development },

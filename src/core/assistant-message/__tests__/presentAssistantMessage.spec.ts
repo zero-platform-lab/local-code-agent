@@ -16,7 +16,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest"
 vi.mock("../presentToolUse", () => ({ presentToolUse: vi.fn(async (..._a: unknown[]) => undefined) }))
 vi.mock("../presentMcpToolUse", () => ({ presentMcpToolUse: vi.fn(async (..._a: unknown[]) => undefined) }))
 
-import { presentAssistantMessage } from "../presentAssistantMessage"
+import { presentAssistantMessage, presentAssistantMessageInBackground } from "../presentAssistantMessage"
 import { presentToolUse } from "../presentToolUse"
 import { presentMcpToolUse } from "../presentMcpToolUse"
 
@@ -70,6 +70,41 @@ beforeEach(() => {
 })
 
 // --- 1. abort ---------------------------------------------------------------
+
+describe("presentAssistantMessageInBackground", () => {
+	const flush = () => new Promise((resolve) => setTimeout(resolve, 0))
+
+	it("止めたことによる失敗は捨て、受け止められない例外も残さない", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {})
+		const unhandled = vi.fn()
+		process.on("unhandledRejection", unhandled)
+		try {
+			presentAssistantMessageInBackground(makeCline({ abort: true }))
+			await flush()
+
+			expect(log).not.toHaveBeenCalled()
+			expect(unhandled).not.toHaveBeenCalled()
+		} finally {
+			process.off("unhandledRejection", unhandled)
+			log.mockRestore()
+		}
+	})
+
+	it("止めていないのに失敗したら、ログに出す", async () => {
+		const log = vi.spyOn(console, "error").mockImplementation(() => {})
+		const error = new Error("say failed")
+		const cline = makeCline({ say: vi.fn(async () => Promise.reject(error)) })
+		cline.stream.assistantMessageContent = [{ type: "text", content: "x", partial: false }]
+		try {
+			presentAssistantMessageInBackground(cline)
+			await flush()
+
+			expect(log).toHaveBeenCalledWith("[Task#task-1] failed to present the assistant message:", error)
+		} finally {
+			log.mockRestore()
+		}
+	})
+})
 
 describe("presentAssistantMessage - abort", () => {
 	it("abort 済みなら例外を投げ、委譲もしない", async () => {

@@ -21,7 +21,10 @@ vi.mock("../../checkpoints", () => ({
 	checkpointRestore: vi.fn().mockResolvedValue("restored"),
 	checkpointDiff: vi.fn().mockResolvedValue("diff"),
 }))
-vi.mock("../../assistant-message/presentAssistantMessage", () => ({ presentAssistantMessage: vi.fn() }))
+vi.mock("../../assistant-message/presentAssistantMessage", () => ({
+	presentAssistantMessage: vi.fn(),
+	presentAssistantMessageInBackground: vi.fn(),
+}))
 
 import { Task } from "../Task"
 import { runRecursiveClineLoop } from "../runRecursiveClineLoop"
@@ -32,6 +35,7 @@ import { buildSystemPrompt } from "../buildSystemPrompt"
 import { buildApiRequestDeps } from "../buildApiRequestDeps"
 import { handleContextWindowExceededError } from "../apiRequestOrchestrator"
 import { checkpointRestore, checkpointDiff } from "../../checkpoints"
+import { presentAssistantMessageInBackground } from "../../assistant-message/presentAssistantMessage"
 
 /** constructor を通さず prototype だけ持つ Task 相当インスタンスを作る（getter/method は this 経由で解決）。 */
 function fakeTask(fields: Record<string, unknown> = {}): any {
@@ -55,6 +59,8 @@ describe("Task orchestrator ラッパーの委譲", () => {
 		})
 
 		const result = await self.recursivelyMakeClineRequests(userContent, false)
+		// 待たずに呼ぶので、受け止め込みの関数を通す
+		expect(presentAssistantMessageInBackground).toHaveBeenCalledWith(self)
 
 		expect(result).toBe(true)
 		const [deps, content, includeFileDetails] = vi.mocked(runRecursiveClineLoop).mock.calls[0]

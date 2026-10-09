@@ -20,6 +20,20 @@ type CodeIndexMessageHandler = (provider: WebviewMessageHost, message: WebviewMe
 
 const toErrorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+/**
+ * 索引づけを待たずに始め、失敗をここで受け止める。`startIndexing` は長く動くので待たない
+ * （`CodeIndexManager.startIndexing` の注記）が、初期化の前に呼ぶと例外を投げる。受け止めないと、
+ * 受け止められない例外として拡張ホストに残る。
+ */
+function startIndexingInBackground(
+	manager: Pick<CodeIndexManager, "startIndexing">,
+	provider: Pick<WebviewMessageHost, "log">,
+): void {
+	manager
+		.startIndexing()
+		.catch((error: unknown) => provider.log(`[codeIndex] failed to start indexing: ${toErrorMessage(error)}`))
+}
+
 /** ワークスペース未オープン時に webview へ返すインデックス状態。 */
 const noWorkspaceStatus = () => ({
 	systemStatus: "Error" as const,
@@ -204,12 +218,12 @@ export const codeIndexMessageHandlers: Partial<Record<WebviewMessage["type"], Co
 
 				const currentState = manager.state
 				if (currentState === "Standby" || currentState === "Error") {
-					manager.startIndexing()
+					startIndexingInBackground(manager, provider)
 
 					if (!manager.isInitialized) {
 						await manager.initialize(provider.contextProxy)
 						if (manager.state === "Standby" || manager.state === "Error") {
-							manager.startIndexing()
+							startIndexingInBackground(manager, provider)
 						}
 					}
 				}
@@ -247,7 +261,7 @@ export const codeIndexMessageHandlers: Partial<Record<WebviewMessage["type"], Co
 			await manager.setWorkspaceEnabled(enabled)
 			if (enabled && manager.isFeatureEnabled && manager.isFeatureConfigured) {
 				await manager.initialize(provider.contextProxy)
-				manager.startIndexing()
+				startIndexingInBackground(manager, provider)
 			} else if (!enabled) {
 				manager.stopIndexing()
 			}
@@ -279,7 +293,7 @@ export const codeIndexMessageHandlers: Partial<Record<WebviewMessage["type"], Co
 					m.stopIndexing()
 				} else if (!wasEnabled && isNowEnabled && m.isFeatureEnabled && m.isFeatureConfigured) {
 					await m.initialize(provider.contextProxy)
-					m.startIndexing()
+					startIndexingInBackground(m, provider)
 				}
 			}
 			provider.postMessageToWebview({

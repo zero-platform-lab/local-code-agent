@@ -247,6 +247,19 @@ describe("openMention", () => {
 		})
 	})
 
+	// 開く操作を待つ。待たないと、失敗が受け止められない例外として残り、呼び出し元
+	// （画面からのメッセージの処理）のログにも出ない。
+	it.each([
+		["problems", "executeCommand"],
+		["/src/", "executeCommand"],
+		["https://example.com", "openExternal"],
+	] as const)("%s を開けなかったら、失敗を呼び出し元へ返す", async (mention, api) => {
+		const error = new Error("cannot open")
+		vscodeMock[api].mockRejectedValueOnce(error)
+
+		await expect(openMention(CWD, mention)).rejects.toBe(error)
+	})
+
 	it("どれにも当てはまらない mention では何もしない", async () => {
 		await openMention(CWD, "abc1234")
 

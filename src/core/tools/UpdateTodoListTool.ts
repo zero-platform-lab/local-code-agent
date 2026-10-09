@@ -76,7 +76,8 @@ export class UpdateTodoListTool extends BaseTool<"update_todo_list"> {
 				approvedTodoList !== undefined && JSON.stringify(normalizedTodos) !== JSON.stringify(approvedTodoList)
 			if (isTodoListChanged) {
 				normalizedTodos = approvedTodoList ?? []
-				task.say(
+				// 待つ。止めたときの失敗を、下の handleError へ届ける。
+				await task.say(
 					"user_edit_todos",
 					JSON.stringify({
 						tool: "updateTodoList",

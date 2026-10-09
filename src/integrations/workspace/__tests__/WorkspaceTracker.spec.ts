@@ -121,6 +121,21 @@ describe("WorkspaceTracker", () => {
 		expect((mockProvider.postMessageToWebview as Mock).mock.calls[0][0].filePaths).toHaveLength(2)
 	})
 
+	it("ファイルの一覧を作れなければ、ログに出して受け止める（一覧は空のまま）", async () => {
+		const error = new Error("ripgrep failed")
+		;(listFiles as Mock).mockRejectedValue(error)
+		const log = vitest.spyOn(console, "error").mockImplementation(() => {})
+		try {
+			await expect(workspaceTracker.initializeFilePaths()).resolves.toBeUndefined()
+			vitest.runAllTimers()
+
+			expect(log).toHaveBeenCalledWith("[WorkspaceTracker] failed to list files:", error)
+			expect(mockProvider.postMessageToWebview).not.toHaveBeenCalled()
+		} finally {
+			log.mockRestore()
+		}
+	})
+
 	it("should handle file creation events", async () => {
 		// Get the creation callback and call it
 		const [[callback]] = mockOnDidCreate.mock.calls

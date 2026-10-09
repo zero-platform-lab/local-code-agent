@@ -20,7 +20,8 @@ vi.mock("../core/task/Task", () => {
 			this.apiConfiguration = opts.apiConfiguration ?? { apiProvider: "openai" }
 			opts.onCreated?.(this)
 		}
-		start() {}
+		// 本物と同じく promise を返す（呼び出し側が .catch を付ける）
+		async start() {}
 		on() {}
 		off() {}
 		emit() {}

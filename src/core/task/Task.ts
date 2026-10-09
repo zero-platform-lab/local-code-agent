@@ -60,7 +60,7 @@ import { restoreTodoListForTask } from "../tools/UpdateTodoListTool"
 import { FileContextTracker } from "../context-tracking/FileContextTracker"
 import { AgentIgnoreController } from "../ignore/AgentIgnoreController"
 import { AgentProtectedController } from "../protect/AgentProtectedController"
-import { presentAssistantMessage } from "../assistant-message/presentAssistantMessage"
+import { presentAssistantMessageInBackground } from "../assistant-message/presentAssistantMessage"
 import type { TaskProviderRef } from "./taskProviderRef"
 import { type ApiMessage } from "../task-persistence"
 import {
@@ -703,7 +703,7 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 				stampLastGlobalApiRequestTime: () => {
 					Task.lastGlobalApiRequestTime = performance.now()
 				},
-				presentAssistantMessage: () => presentAssistantMessage(this),
+				presentAssistantMessage: () => presentAssistantMessageInBackground(this),
 			},
 			userContent,
 			includeFileDetails,

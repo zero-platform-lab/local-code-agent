@@ -75,8 +75,11 @@ export class Terminal extends BaseTerminal {
 					// Clean up temporary directory if shell integration is available, zsh did its job:
 					ShellIntegrationManager.zshCleanupTmpDir(this.id)
 
-					// Run the command in the terminal
-					process.run(command)
+					// Run the command in the terminal. 失敗は "error" として流し、上のリスナーでこの
+					// コマンドの promise を reject する。流さないと、promise が終わらないまま残る。
+					process.run(command).catch((error: unknown) => {
+						process.emit("error", error instanceof Error ? error : new Error(String(error)))
+					})
 				})
 				.catch(() => {
 					console.log(`[Terminal ${this.id}] Shell integration not available. Command execution aborted.`)

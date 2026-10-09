@@ -164,16 +164,17 @@ export async function importSettingsFromPath(
 		// Set the current provider.
 		const currentProviderName = providerProfiles.currentApiConfigName
 		const currentProvider = providerProfiles.apiConfigs[currentProviderName]
-		contextProxy.setValue("currentApiConfigName", currentProviderName)
+		// 待つ。待たないと、書き込みに失敗しても（Linux で鍵の保管先が無いときなど）成功と返していた。
+		await contextProxy.setValue("currentApiConfigName", currentProviderName)
 
 		// TODO: It seems like we don't need to have the provider settings in
 		// the proxy; we can just use providerSettingsManager as the source of
 		// truth.
 		if (currentProvider) {
-			contextProxy.setProviderSettings(currentProvider)
+			await contextProxy.setProviderSettings(currentProvider)
 		}
 
-		contextProxy.setValue("listApiConfigMeta", await providerSettingsManager.listConfig())
+		await contextProxy.setValue("listApiConfigMeta", await providerSettingsManager.listConfig())
 
 		return {
 			providerProfiles,

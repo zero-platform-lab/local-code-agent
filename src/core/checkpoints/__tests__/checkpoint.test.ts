@@ -77,7 +77,8 @@ describe("Checkpoint functionality", () => {
 			log: vi.fn(),
 			postMessageToWebview: vi.fn(),
 			postStateToWebview: vi.fn(),
-			cancelTask: vi.fn(),
+			// 本物と同じく promise を返す（本物は async。呼び出し側が .catch を付ける）
+			cancelTask: vi.fn().mockResolvedValue(undefined),
 		}
 
 		// Create mock task
@@ -239,6 +240,33 @@ describe("Checkpoint functionality", () => {
 			])
 			expect(mockTask.overwriteClineMessages).toHaveBeenCalledWith([{ ts: 1, say: "user", text: "Message 1" }])
 			expect(mockProvider.cancelTask).toHaveBeenCalled()
+		})
+
+		it("取り消しが失敗しても、ログに出すだけでチェックポイントは止めない", async () => {
+			mockProvider.cancelTask.mockRejectedValueOnce(new Error("cancel failed"))
+
+			await checkpointRestore(mockTask, { ts: 2, commitHash: "abc123", mode: "restore", operation: "delete" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+
+			expect(mockProvider.log).toHaveBeenCalledWith(
+				"[checkpointRestore] failed to cancel the task: cancel failed",
+			)
+			expect(mockTask.enableCheckpoints).toBe(true)
+		})
+
+		it("取り消しの失敗が Error でなくても、ログに出す", async () => {
+			mockProvider.cancelTask.mockRejectedValueOnce("boom")
+
+			await checkpointRestore(mockTask, { ts: 2, commitHash: "abc123", mode: "restore", operation: "delete" })
+			await new Promise((resolve) => setTimeout(resolve, 0))
+
+			expect(mockProvider.log).toHaveBeenCalledWith("[checkpointRestore] failed to cancel the task: boom")
+		})
+
+		it("取り消したあとも、チェックポイントは有効のまま", async () => {
+			await checkpointRestore(mockTask, { ts: 2, commitHash: "abc123", mode: "restore", operation: "delete" })
+
+			expect(mockTask.enableCheckpoints).toBe(true)
 		})
 
 		it("should restore checkpoint for edit operation", async () => {

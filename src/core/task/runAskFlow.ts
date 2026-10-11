@@ -82,15 +82,24 @@ export async function runAskFlow(
 	const state = provider ? await provider.getState() : undefined
 	const approval = await checkAutoApproval({ state, ask: type, text, isProtected })
 
-	applyAutoApprovalDecision(host, approval)
-
-	// The state is mutable if the message is complete and the task will
-	// block (via the `pWaitFor`).
-	const isBlocking = !(host.askState.askResponse !== undefined || host.askState.lastMessageTs !== askTs)
-	const isMessageQueued = !host.messageQueueService.isEmpty()
 	// Keep queued user messages intact during command_output asks. Those asks
 	// are terminal flow-control, not conversational turns.
 	const shouldDrainQueuedMessageForAsk = type !== "command_output"
+
+	// 判定を待つ間に、次の ask が始まっていることがある（コマンドの出力の ask は待たれずに走るので、
+	// 完了の確認に追い越される）。応答の欄はタスクに 1 つしかなく、ここで古い判定や待ち行列の
+	// メッセージを書くと、後から来た ask がそれを自分への答えとして受け取る。何も書かずに、
+	// 上書きされた ask として終える。
+	if (host.askState.lastMessageTs !== askTs) {
+		return awaitAskResponseAndFinalize(host, { askTs, timeouts: [], type, shouldDrainQueuedMessageForAsk })
+	}
+
+	applyAutoApprovalDecision(host, approval)
+
+	// The state is mutable if the message is complete and the task will
+	// block (via the `pWaitFor`). 上書きされていないことは上で確かめた。
+	const isBlocking = host.askState.askResponse === undefined
+	const isMessageQueued = !host.messageQueueService.isEmpty()
 	const isStatusMutable = !partial && isBlocking && !isMessageQueued && approval.decision === "ask"
 
 	if (isStatusMutable) {

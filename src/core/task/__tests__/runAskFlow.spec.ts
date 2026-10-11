@@ -202,17 +202,26 @@ describe("runAskFlow", () => {
 		expect(mockedDrain).not.toHaveBeenCalled()
 	})
 
-	it("lastMessageTs が askTs と不一致：isBlocking false（superseded 相当）で isStatusMutable false", async () => {
-		const { host } = makeHost()
-		mockedUpsert.mockImplementationOnce(async (deps) => {
-			deps.setLastMessageTs(111)
-			deps.resetAskResponse()
-			return { askTs: 222 }
+	it("判定を待つ間に次の ask が始まった：判定も待ち行列も書かず、上書きされた ask として finalize へ渡す", async () => {
+		const { host, provider } = makeHost()
+		// 待ち行列があり、判定は approve。どちらも書けば、後から来た ask の答えになってしまう。
+		host.messageQueueService.isEmpty = vi.fn(() => false)
+		mockedCheck.mockResolvedValue({ decision: "approve" })
+		provider.getState.mockImplementationOnce(async () => {
+			host.askState.lastMessageTs = ASK_TS + 1 // 次の ask の upsert
+			return STATE
 		})
 
 		await runAskFlow({ host } as never, "followup", "hi", undefined, undefined, undefined)
 
-		expect(mockedSchedule).not.toHaveBeenCalled()
+		expect(mockedApply).not.toHaveBeenCalled()
 		expect(mockedDrain).not.toHaveBeenCalled()
+		expect(mockedSchedule).not.toHaveBeenCalled()
+		expect(mockedAwait).toHaveBeenCalledWith(host, {
+			askTs: ASK_TS,
+			timeouts: [],
+			type: "followup",
+			shouldDrainQueuedMessageForAsk: true,
+		})
 	})
 })

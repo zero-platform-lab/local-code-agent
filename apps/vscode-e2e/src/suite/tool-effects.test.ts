@@ -186,7 +186,8 @@ suite("Tool side effects against the fake endpoint", function () {
 		)
 
 		const requests = fake.requests.slice(before)
-		// CI でまれに 3 回になる。落ちたときに、どのタスクのリクエストかを読めるよう中身を出す。
+		// 以前はまれに 3 回になった（コマンドの出力の ask の自動承認が遅れて書かれ、完了の確認の答えに
+		// なっていた。runAskFlow.race.spec.ts）。また落ちたときに読めるよう、中身を出す。
 		assert.strictEqual(requests.length, 2, `コマンド実行を挟んで 2 往復する\n${describeRequests(requests)}`)
 
 		const [, second] = requests

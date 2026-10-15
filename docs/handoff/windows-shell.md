@@ -17,7 +17,7 @@
 - 既定の経路（execa）も、`getShell` のシェルで実行する（`src/integrations/terminal/ExecaTerminalProcess.ts`）
 - 出力を UTF-8 にそろえる（`src/integrations/terminal/shellInvocation.ts`）
     - PowerShell：`powershell.exe -NoLogo -NoProfile -NonInteractive -Command "<UTF-8 に切り替える前置き>; <コマンド>"` で起動する
-    - `cmd.exe`：`chcp 65001` を実行した外側の `cmd.exe` から、内側の `cmd.exe` を起動して実行する。コマンドは環境変数 `AGENT_COMMAND` で渡す（ブランチ `fix/cmd-utf8-output`。#141 の「`chcp 65001>nul & ` を前に付ける」形は、内部コマンドの出力に効かなかった）
+    - `cmd.exe`：`chcp 65001` を実行した外側の `cmd.exe` から、内側の `cmd.exe` を起動して実行する。コマンドは環境変数 `AGENT_COMMAND` で渡す（ブランチ `fix/cmd-utf8-output`。#141 の「`chcp 65001>nul & ` を前に付ける」形は、内部コマンドの出力に適用されなかった）
 - 別のディレクトリで実行するときは、`cd` を前に付けず、ツールの `cwd` を使うよう LLM に伝える
 
 ## 準備

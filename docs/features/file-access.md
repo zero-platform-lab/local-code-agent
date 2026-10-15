@@ -65,7 +65,7 @@ ripgrep を持たないので、VS Code に同梱のものを頼るとリモー�
 
 | 何を                                     | どこで                                                             |
 | ---------------------------------------- | ------------------------------------------------------------------ |
-| 除外が各経路で効くこと                   | `src/core/ignore/__tests__/AgentIgnoreController.spec.ts`          |
+| 除外が各経路で適用されること             | `src/core/ignore/__tests__/AgentIgnoreController.spec.ts`          |
 | リンクとコマンドの引数での回避を拒むこと | `src/core/ignore/__tests__/AgentIgnoreController.security.spec.ts` |
 | 読み取り・一覧・検索の動作               | `src/core/tools/__tests__/readFileTool.spec.ts` ほか               |
 

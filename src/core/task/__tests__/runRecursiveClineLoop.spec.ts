@@ -22,6 +22,8 @@ function makeDeps(hostOverrides: Record<string, unknown> = {}) {
 		mistakeTracker: { count: 0, limit: 3 },
 		ask: vi.fn(),
 		say: vi.fn(),
+		messageQueueService: { dequeueMessage: vi.fn(() => undefined) },
+		messageStore: { apiConversationHistory: [] },
 		...hostOverrides,
 	}
 	return {
@@ -123,5 +125,32 @@ describe("runRecursiveClineLoop", () => {
 		// prepareRequestCycle に渡る currentUserContent に追加分が含まれる
 		const secondArg = mockedPrepare.mock.calls[0][1] as { currentUserContent: unknown[] }
 		expect(secondArg.currentUserContent).toContainEqual(extra)
+	})
+
+	it("要求ごとに待ち行列の入力を取り出し、この要求の userContent に足してから準備する", async () => {
+		const queue = [{ id: "q1", timestamp: 1, text: "also do X" }]
+		const say = vi.fn()
+		mockedRunOne
+			.mockResolvedValueOnce({
+				action: "continue",
+				nextStackItem: { userContent: [], includeFileDetails: false },
+			} as never)
+			.mockResolvedValueOnce({ action: "break" } as never)
+
+		await runRecursiveClineLoop(
+			makeDeps({ say, messageQueueService: { dequeueMessage: vi.fn(() => queue.shift()) } }),
+			[{ type: "text", text: "orig" }] as never,
+			false,
+		)
+
+		const first = mockedPrepare.mock.calls[0][1] as { currentUserContent: { text?: string }[] }
+		expect(first.currentUserContent.map((b) => b.text)).toEqual([
+			"orig",
+			expect.stringContaining("<user_message>\nalso do X\n</user_message>"),
+		])
+		expect(say).toHaveBeenCalledWith("user_feedback", "also do X", undefined)
+		// 取り出した入力は次の要求に持ち越さない。
+		const second = mockedPrepare.mock.calls[1][1] as { currentUserContent: unknown[] }
+		expect(second.currentUserContent).toEqual([])
 	})
 })

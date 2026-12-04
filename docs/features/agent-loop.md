@@ -16,6 +16,7 @@
 | `FR-LOOP-13` `FR-LOOP-14` `FR-LOOP-15`                                                        | 送信の間隔、リクエストの数、費用の上限                                                              |
 | `FR-LOOP-16` `FR-LOOP-16a` `FR-LOOP-16b`                                                      | 作業項目の一覧と、完了の条件                                                                        |
 | `FR-LOOP-17` `FR-LOOP-17a`                                                                    | 利用者への質問と、`autopilot` での自動の返事                                                        |
+| `FR-LOOP-18` `FR-LOOP-18a` `FR-LOOP-18b` `FR-LOOP-18c`                                        | 作業中の利用者の入力を、次のリクエストで利用者の発言として渡す                                      |
 | `NFR-USA-04` `NFR-USA-04a`                                                                    | 実行中であることと、再試行の待機の残りを画面へ出す                                                  |
 | `NFR-PERF-02` `NFR-REL-04`                                                                    | 応答の待機に上限を設け、無応答のまま留まらない                                                      |
 
@@ -64,6 +65,29 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
 頼んだ後の同じ呼び出しまで数えると、正当な繰り返しを止めてしまうためである。自動の承認と
 拒否では数え直さない。数え直すと、自動で拒否され続けるループを止められなくなる。
 `autopilot` では、この判定を行わない（[approval.md](approval.md)）。
+
+### 作業中の入力は、次のリクエストの境目で渡す
+
+作業中に利用者が入力欄から送った文は、送信待ち（`MessageQueueService`）に入る。
+`runRecursiveClineLoop` はリクエストを送る直前に毎回これを全部取り出し
+（`takeUserInterjections`）、利用者の発言として足す。再試行のリクエストも 1 回の
+リクエストなので同じく足す。取り出した時点で会話に表示する。
+
+- **ツールの結果に混ぜない。** 以前は次の承認の確認で取り出し、ツールの結果の先頭に
+  `{"status":"approved","feedback":…}` として混ぜていた（Roo Code と同じ）。gpt-oss は
+  これをツールの出力と読み、指示として扱わないことがあった。Codex CLI・Cline・opencode は、
+  いずれも利用者の発言として別に渡す。
+- **単独の発言のまま送る。** ツールの結果の直後の文（`environment_details`）は、ツールの
+  結果へ連結して送る（[provider.md](provider.md)）。入力がそこに来ないよう、
+  `environment_details` より後ろに置き、印（`isUserInterjection`）を付けて前後の発言と
+  まとめない（`mergeConsecutiveApiMessages`）。
+- **承認を兼ねない。** 承認の確認（`tool` / `command` / `use_mcp_server`）は入力で答えない
+  （`runAskFlow`）。利用者の言葉を待つ確認（質問・完了・再開など）には、入力で答える。
+- **待たせない。** LLM の応答がツールの呼び出しに入る前（推論や本文だけの間）に入力が
+  届いたら、その応答を止めて HTTP の接続を切り、入力を含めて同じリクエストを送り直す
+  （`runStreamingLoop` の `shouldYieldToUserInput`）。止めた応答は会話履歴に残さない。
+  ツールの呼び出しが始まっていたら止めず、次の境目で渡す。呼び出しと結果の対応を崩さない
+  ためである。
 
 ### ツールの実行中にも止める
 
@@ -133,6 +157,8 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
 | 連続した失敗の上限                         | `src/core/task/__tests__/checkMistakeLimit.spec.ts`                           |
 | 人の応答で繰り返しを数え直すこと           | `src/core/task/__tests__/ask-queued-message-drain.spec.ts`                    |
 | 人の応答の経路の数                         | `src/core/task/__tests__/userAskResponse.invariants.spec.ts`                  |
+| 作業中の入力が単独の発言として送られること | `src/core/task/__tests__/userInterjection.seam.spec.ts`                       |
+| 作業中の入力を取り出す箇所の数             | `src/core/task/__tests__/messageQueueDrain.invariants.spec.ts`                |
 | 実行中のコマンドを止めること               | `apps/vscode-e2e/src/suite/cancellation.test.ts`                              |
 | 停止で HTTP の接続が切れること             | `src/api/providers/__tests__/openaiStop.integration.spec.ts`                  |
 | シェルの子孫だけを止めること               | `src/integrations/terminal/__tests__/killDescendants.spec.ts`                 |

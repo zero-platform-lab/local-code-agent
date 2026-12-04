@@ -89,7 +89,6 @@ export function makeMockTask(options: MakeMockTaskOptions = {}): Task {
 		},
 
 		// Message plumbing
-		processQueuedMessages: vi.fn(),
 	}
 
 	return { ...base, ...overrides } as unknown as Task

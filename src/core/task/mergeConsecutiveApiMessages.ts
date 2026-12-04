@@ -34,7 +34,11 @@ export function mergeConsecutiveApiMessages(messages: ApiMessage[], options?: { 
 			// but never merge a summary into something else.
 			!msg.isSummary &&
 			!prev.isTruncationMarker &&
-			!msg.isTruncationMarker
+			!msg.isTruncationMarker &&
+			// 作業中の入力は単独の発言のまま送る。まとめると、道具の結果の後ろでは
+			// 道具の結果に連結され（openai.ts の mergeIntoLastToolMessage）、モデルが指示と読まない。
+			!prev.isUserInterjection &&
+			!msg.isUserInterjection
 
 		if (!canMerge || !isMessageItem(prev) || !isMessageItem(msg)) {
 			out.push(msg)

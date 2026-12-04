@@ -4,6 +4,7 @@ import {
 	persistUserMessageAndPlaceholder,
 	type PersistUserMessageAndPlaceholderInput,
 } from "../persistUserMessageAndPlaceholder"
+import { formatUserInterjection } from "../../../shared/userInterjection"
 
 function makeDeps(
 	clineMessages: Array<{ say?: string; text?: string }> = [{ say: "api_req_started", text: "placeholder" }],
@@ -131,5 +132,37 @@ describe("persistUserMessageAndPlaceholder", () => {
 		await persistUserMessageAndPlaceholder(deps as never, makeInput())
 
 		expect(order).toEqual(["save", "postState"])
+	})
+
+	it("作業中の入力は env_details より後ろに置く（道具の結果の直後に来ないように）", async () => {
+		const { deps, addToApiConversationHistory } = makeDeps()
+		const interjection = { type: "text" as const, text: formatUserInterjection("do X") }
+		const image = {
+			type: "image" as const,
+			source: { type: "base64" as const, media_type: "image/png", data: "AA" },
+		}
+
+		await persistUserMessageAndPlaceholder(
+			deps as never,
+			makeInput({
+				contentWithoutEnvDetails: [
+					{ type: "tool_result", tool_use_id: "c1", content: "ok" },
+					{ type: "text", text: "hello" },
+					interjection,
+					image,
+				],
+			}),
+		)
+
+		expect(addToApiConversationHistory.mock.calls[0][0]).toEqual({
+			role: "user",
+			content: [
+				{ type: "tool_result", tool_use_id: "c1", content: "ok" },
+				{ type: "text", text: "hello" },
+				{ type: "text", text: "<env>details</env>" },
+				interjection,
+				image,
+			],
+		})
 	})
 })

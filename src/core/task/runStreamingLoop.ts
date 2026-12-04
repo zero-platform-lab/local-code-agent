@@ -30,7 +30,10 @@ export type RunStreamingLoopHost = CheckAbortOrInterruptionHost &
 		saveClineMessages: () => Promise<unknown>
 		stream: {
 			currentRequestAbortController?: AbortController
+			assistantMessageContent: { type: string }[]
+			streamingToolCallIndices: Map<string, number>
 		}
+		messageQueueService: { isEmpty(): boolean }
 	}
 
 export interface RunStreamingLoopDeps {
@@ -45,6 +48,23 @@ export interface RunStreamingLoopDeps {
 export interface RunStreamingLoopResult {
 	assistantMessage: string
 	reasoningMessage: string
+	/** 作業中の入力が届いたので、この応答を途中で止めた（runOneApiIteration が入力を含めて送り直す）。 */
+	yieldedToUserInput: boolean
+}
+
+/**
+ * 作業中の入力が届いていて、この応答をまだ捨ててよいか。
+ *
+ * 道具の呼び出しが始まる前（考えや文章だけ）なら、待たずに止めて入力を含めて送り直す
+ * （Codex CLI と同じ考え方）。道具の呼び出しが始まっていたら止めない。道具の結果と
+ * 呼び出しの対応を崩さないよう、次の要求の境目で渡す。
+ */
+function shouldYieldToUserInput(host: RunStreamingLoopHost): boolean {
+	return (
+		!host.messageQueueService.isEmpty() &&
+		host.stream.streamingToolCallIndices.size === 0 &&
+		host.stream.assistantMessageContent.every((block) => block.type === "text")
+	)
 }
 
 export async function runStreamingLoop(
@@ -57,6 +77,7 @@ export async function runStreamingLoop(
 
 	let assistantMessage = ""
 	let reasoningMessage = ""
+	let yieldedToUserInput = false
 
 	const iterator = stream[Symbol.asyncIterator]()
 	const nextChunkWithAbort = makeNextChunkWithAbort(iterator, () => host.stream.currentRequestAbortController)
@@ -85,6 +106,18 @@ export async function runStreamingLoop(
 			}
 			break
 		}
+
+		if (shouldYieldToUserInput(host)) {
+			yieldedToUserInput = true
+			// HTTP の接続まで切り、サーバーに生成を続けさせない。
+			host.stream.currentRequestAbortController?.abort()
+			break
+		}
+	}
+
+	if (yieldedToUserInput) {
+		// 切った応答の残りは読まない（使用量の集計もしない）。
+		return { assistantMessage, reasoningMessage, yieldedToUserInput }
 	}
 
 	// Note: usage 反映は factory 内の onCapturedUsage に集約。
@@ -98,5 +131,5 @@ export async function runStreamingLoop(
 		console.error("Background usage collection failed:", error)
 	})
 
-	return { assistantMessage, reasoningMessage }
+	return { assistantMessage, reasoningMessage, yieldedToUserInput }
 }

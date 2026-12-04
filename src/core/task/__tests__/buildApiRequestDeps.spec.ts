@@ -18,7 +18,6 @@ function makeHost() {
 		getSystemPrompt: vi.fn(async () => "SYS"),
 		say: vi.fn(async () => {}),
 		ask: vi.fn(async () => ({ response: "yesButtonClicked" })),
-		processQueuedMessages: vi.fn(),
 		maybeWaitForProviderRateLimit: vi.fn(async () => {}),
 		backoffAndAnnounce: vi.fn(async () => {}),
 	} as never

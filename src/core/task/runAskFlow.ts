@@ -10,6 +10,9 @@ import { scheduleAskStatusMutation, type ScheduleAskStatusMutationHost } from ".
 import { upsertAskMessage } from "./upsertAskMessage"
 import type { AskState } from "./AskState"
 
+/** 承認の確認。待ち行列の入力で承認しない（理由は runAskFlow の中の注記）。 */
+const APPROVAL_ASKS: readonly ClineAsk[] = ["tool", "command", "use_mcp_server"]
+
 /**
  * `Task.ask()` の 4 パート合成フロー本体:
  *
@@ -82,9 +85,13 @@ export async function runAskFlow(
 	const state = provider ? await provider.getState() : undefined
 	const approval = await checkAutoApproval({ state, ask: type, text, isProtected })
 
-	// Keep queued user messages intact during command_output asks. Those asks
-	// are terminal flow-control, not conversational turns.
-	const shouldDrainQueuedMessageForAsk = type !== "command_output"
+	// 待ち行列の入力で答えるのは、利用者の言葉を待っている確認（質問・完了・再開など）だけ。
+	// 承認の確認（tool / command / use_mcp_server）は入力で承認しない。入力と承認は別のもので、
+	// 入力が承認を兼ねると利用者が意図しない操作まで通る。入力は次の要求の境目で
+	// 利用者の発言として渡す（takeUserInterjections.ts）。command_output は端末の流れの制御で、
+	// 会話の番ではないので、これも入力を使わない。
+	const isApprovalAsk = APPROVAL_ASKS.includes(type)
+	const shouldDrainQueuedMessageForAsk = !isApprovalAsk && type !== "command_output"
 
 	// 判定を待つ間に、次の ask が始まっていることがある（コマンドの出力の ask は待たれずに走るので、
 	// 完了の確認に追い越される）。応答の欄はタスクに 1 つしかなく、ここで古い判定や待ち行列の
@@ -99,7 +106,8 @@ export async function runAskFlow(
 	// The state is mutable if the message is complete and the task will
 	// block (via the `pWaitFor`). 上書きされていないことは上で確かめた。
 	const isBlocking = host.askState.askResponse === undefined
-	const isMessageQueued = !host.messageQueueService.isEmpty()
+	// 承認の確認は入力があっても答えないので、利用者の操作を待つ（画面を操作できる状態にする）。
+	const isMessageQueued = !isApprovalAsk && !host.messageQueueService.isEmpty()
 	const isStatusMutable = !partial && isBlocking && !isMessageQueued && approval.decision === "ask"
 
 	if (isStatusMutable) {
@@ -128,7 +136,7 @@ export async function runAskFlow(
 			timeouts.push(timeout)
 		}
 	} else if (isMessageQueued && shouldDrainQueuedMessageForAsk) {
-		drainQueuedMessageForAsk(host, type)
+		drainQueuedMessageForAsk(host)
 	}
 
 	return awaitAskResponseAndFinalize(host, { askTs, timeouts, type, shouldDrainQueuedMessageForAsk })

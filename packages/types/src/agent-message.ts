@@ -129,6 +129,11 @@ export interface AgentMessageMeta {
 	isTruncationMarker?: boolean
 	/** プロバイダが返した応答 ID（OpenAI: response.id）。 */
 	id?: string
+	/**
+	 * 作業中に利用者が送った入力。送信前に前後の発言とまとめず、利用者の発言として単独で送る。
+	 * まとめると、道具の結果の後ろでは道具の結果に連結され、モデルが利用者の指示と読まない。
+	 */
+	isUserInterjection?: boolean
 }
 
 /**

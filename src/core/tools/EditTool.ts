@@ -32,7 +32,6 @@ interface EditProviderLike {
 interface EditHost extends ToolTaskContext, ToolTaskSay, ToolFileContextTracker, ToolDiffViewProvider {
 	didEditFile: boolean
 	readonly cwd: string
-	processQueuedMessages(): void
 	readonly providerRef: WeakRef<EditProviderLike>
 	readonly rooIgnoreController?: AgentIgnoreController
 	readonly rooProtectedController?: AgentProtectedController
@@ -249,9 +248,6 @@ export class EditTool extends BaseTool<"edit"> {
 			task.tokenUsageTracker.recordToolUsage("edit")
 			await task.diffViewProvider.reset()
 			this.resetPartialState()
-
-			// Process any queued messages after file edit completes
-			task.processQueuedMessages()
 		} catch (error) {
 			await handleError("edit", error as Error)
 			await task.diffViewProvider.reset()

@@ -7,6 +7,7 @@
 import { describe, it, expect } from "vitest"
 
 import { migrateLegacyApiMessages, messageToAgentItems } from "../migrateLegacyApiMessages"
+import { formatUserInterjection } from "../../../shared/userInterjection"
 
 describe("migrateLegacyApiMessages", () => {
 	it("新形式（item 列）はそのまま返す", () => {
@@ -222,6 +223,61 @@ describe("messageToAgentItems", () => {
 			{ type: "message", role: "user", content: "先に本文" },
 			{ type: "function_call_output", call_id: "t1", output: "r" },
 			{ type: "message", role: "user", content: "後の本文" },
+		])
+	})
+
+	it("作業中の入力は、前の本文とまとめず、印を付けた単独の発言にする（後ろの画像も含める）", () => {
+		const interjection = formatUserInterjection("do X")
+		expect(
+			messageToAgentItems("user", [
+				{ type: "tool_result", tool_use_id: "t1", content: "r" },
+				{ type: "text", text: "env" },
+				{ type: "text", text: interjection },
+				{ type: "image", source: { type: "url", url: "https://x/y.png" } },
+			]),
+		).toEqual([
+			{ type: "function_call_output", call_id: "t1", output: "r" },
+			{ type: "message", role: "user", content: "env" },
+			{
+				type: "message",
+				role: "user",
+				content: [
+					{ type: "input_text", text: interjection },
+					{ type: "input_image", image_url: "https://x/y.png" },
+				],
+				isUserInterjection: true,
+			},
+		])
+	})
+
+	it("作業中の入力の印は、利用者の番の文章だけに効く", () => {
+		const interjection = formatUserInterjection("do X")
+		expect(
+			messageToAgentItems("assistant", [
+				{ type: "text", text: "a" },
+				{ type: "text", text: interjection },
+			]),
+		).toEqual([
+			{
+				type: "message",
+				role: "assistant",
+				content: `a
+${interjection}`,
+			},
+		])
+	})
+
+	it("作業中の入力が 2 件続いたら、それぞれ単独の発言にする", () => {
+		const one = formatUserInterjection("one")
+		const two = formatUserInterjection("two")
+		expect(
+			messageToAgentItems("user", [
+				{ type: "text", text: one },
+				{ type: "text", text: two },
+			]),
+		).toEqual([
+			{ type: "message", role: "user", content: one, isUserInterjection: true },
+			{ type: "message", role: "user", content: two, isUserInterjection: true },
 		])
 	})
 

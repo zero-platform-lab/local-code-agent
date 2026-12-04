@@ -127,7 +127,7 @@ describe("awaitAskResponseAndFinalize", () => {
 
 		await awaitAskResponseAndFinalize(host as never, baseInput)
 
-		expect(mockedDrain).toHaveBeenCalledWith(host, "followup")
+		expect(mockedDrain).toHaveBeenCalledWith(host)
 	})
 
 	it("shouldDrain=false または queue が空なら drain しない", async () => {

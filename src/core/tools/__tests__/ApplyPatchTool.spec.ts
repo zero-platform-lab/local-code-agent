@@ -69,7 +69,6 @@ function makeHost(opts: { accessAllowed?: boolean; writeProtected?: boolean; foc
 		say: vi.fn(async () => {}),
 		ask: vi.fn(async () => {}),
 		sayAndCreateMissingParamError: vi.fn(async (_t: string, p: string) => `missing:${p}`),
-		processQueuedMessages: vi.fn(),
 	}
 
 	return { host, diffViewProvider }

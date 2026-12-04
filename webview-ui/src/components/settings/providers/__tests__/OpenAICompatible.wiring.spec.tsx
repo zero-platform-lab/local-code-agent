@@ -2,7 +2,12 @@
 
 import { render, screen, fireEvent, act, within } from "@/utils/test-utils"
 
-import { type ProviderSettings, azureOpenAiDefaultApiVersion, openAiModelInfoSaneDefaults } from "@openai-agent/types"
+import {
+	type ProviderSettings,
+	azureOpenAiDefaultApiVersion,
+	gptOssModelInfoDefaults,
+	openAiModelInfoSaneDefaults,
+} from "@openai-agent/types"
 
 import { vscode } from "@src/utils/vscode"
 
@@ -705,6 +710,58 @@ describe("OpenAICompatible wiring", () => {
 			fireEvent.click(screen.getByText("settings:providers.customModel.resetDefaults"))
 
 			expect(setApiConfigurationField).toHaveBeenCalledWith("openAiCustomModelInfo", openAiModelInfoSaneDefaults)
+		})
+	})
+
+	// gpt-oss は、モデル情報を保存していなければ推奨値（文脈長 131,072・画像なし・推論の深さ medium）を
+	// 既定にする。送信側の OpenAiHandler.getModel と同じ規則。
+	describe("gpt-oss の既定", () => {
+		const gptOss = { openAiModelId: "gpt-oss-120b" }
+
+		it("保存した値が無ければ、推奨値を表示し、推論の深さを medium で有効として出す", () => {
+			renderProvider(gptOss)
+
+			expect(field("settings:placeholders.numbers.contextWindow")).toHaveValue("131072")
+			expect(checkbox("settings:providers.customModel.imageSupport.label").checked).toBe(false)
+			expect(checkbox("settings:providers.setReasoningLevel").checked).toBe(true)
+			expect(screen.getByTestId("thinking-budget")).toHaveAttribute("data-effort", "medium")
+		})
+
+		it("推論の深さを切ってあれば、出さない", () => {
+			renderProvider({ ...gptOss, enableReasoningEffort: false })
+
+			expect(checkbox("settings:providers.setReasoningLevel").checked).toBe(false)
+			expect(screen.queryByTestId("thinking-budget")).not.toBeInTheDocument()
+		})
+
+		it("編集すると、推奨値を土台に保存する", () => {
+			const { setApiConfigurationField } = renderProvider(gptOss)
+
+			fireEvent.click(screen.getByTestId("thinking-set-effort"))
+
+			expect(setApiConfigurationField).toHaveBeenCalledWith("openAiCustomModelInfo", {
+				...gptOssModelInfoDefaults,
+				reasoningEffort: "high",
+			})
+		})
+
+		it("既定に戻すと、推奨値に戻す", () => {
+			const { setApiConfigurationField } = renderProvider({
+				...gptOss,
+				openAiCustomModelInfo: { ...openAiModelInfoSaneDefaults, maxTokens: 1 },
+			})
+
+			fireEvent.click(screen.getByText("settings:providers.customModel.resetDefaults"))
+
+			expect(setApiConfigurationField).toHaveBeenCalledWith("openAiCustomModelInfo", gptOssModelInfoDefaults)
+		})
+
+		// 送信側は、切り替えが未設定でもモデル情報に深さがあれば送る。画面もそれに合わせる。
+		it("保存した値に推論の深さがあれば、切り替えが未設定でも有効として出す", () => {
+			renderProvider({ openAiCustomModelInfo: { ...openAiModelInfoSaneDefaults, reasoningEffort: "low" } })
+
+			expect(checkbox("settings:providers.setReasoningLevel").checked).toBe(true)
+			expect(screen.getByTestId("thinking-budget")).toHaveAttribute("data-effort", "low")
 		})
 	})
 })

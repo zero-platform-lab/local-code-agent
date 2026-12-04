@@ -10,7 +10,7 @@ import {
 	type OrganizationAllowList,
 	type ExtensionMessage,
 	azureOpenAiDefaultApiVersion,
-	openAiModelInfoSaneDefaults,
+	defaultOpenAiModelInfo,
 } from "@openai-agent/types"
 
 import { useAppTranslation } from "@src/i18n/TranslationContext"
@@ -48,6 +48,14 @@ export const OpenAICompatible = ({
 	const [azureApiVersionSelected, setAzureApiVersionSelected] = useState(!!apiConfiguration?.azureApiVersion)
 
 	const [openAiModels, setOpenAiModels] = useState<Record<string, ModelInfo> | null>(null)
+
+	// モデル情報を保存していなければ、モデル名に合う既定（gpt-oss は推奨値）を使う。送信側の
+	// OpenAiHandler.getModel と同じ規則。編集すると、この値を土台に保存する。
+	const defaultModelInfo = defaultOpenAiModelInfo(apiConfiguration.openAiModelId)
+	const modelInfo = apiConfiguration.openAiCustomModelInfo ?? defaultModelInfo
+	// 推論の深さを送るか。明示の切り替えが無ければ、モデル情報に深さがあるときに送る
+	// （shouldUseReasoningEffort と同じ）。
+	const reasoningEnabled = apiConfiguration.enableReasoningEffort ?? !!modelInfo.reasoningEffort
 
 	// Connection test (verifies the endpoint is reachable / usable).
 	const [isTestingConnection, setIsTestingConnection] = useState(false)
@@ -144,7 +152,7 @@ export const OpenAICompatible = ({
 		switch (message.type) {
 			case "openAiModels": {
 				const updatedModels = message.openAiModels ?? []
-				setOpenAiModels(Object.fromEntries(updatedModels.map((item) => [item, openAiModelInfoSaneDefaults])))
+				setOpenAiModels(Object.fromEntries(updatedModels.map((item) => [item, defaultOpenAiModelInfo(item)])))
 				break
 			}
 			case "apiConnectionTest": {
@@ -389,29 +397,27 @@ export const OpenAICompatible = ({
 
 			<div className="flex flex-col gap-1">
 				<Checkbox
-					checked={apiConfiguration.enableReasoningEffort ?? false}
+					checked={reasoningEnabled}
 					onChange={(checked: boolean) => {
 						setApiConfigurationField("enableReasoningEffort", checked)
 
 						if (!checked) {
-							const { reasoningEffort: _, ...openAiCustomModelInfo } =
-								apiConfiguration.openAiCustomModelInfo || openAiModelInfoSaneDefaults
+							const { reasoningEffort: _, ...openAiCustomModelInfo } = modelInfo
 
 							setApiConfigurationField("openAiCustomModelInfo", openAiCustomModelInfo)
 						}
 					}}>
 					{t("settings:providers.setReasoningLevel")}
 				</Checkbox>
-				{!!apiConfiguration.enableReasoningEffort && (
+				{reasoningEnabled && (
 					<ThinkingBudget
 						apiConfiguration={{
 							...apiConfiguration,
-							reasoningEffort: apiConfiguration.openAiCustomModelInfo?.reasoningEffort,
+							reasoningEffort: modelInfo.reasoningEffort,
 						}}
 						setApiConfigurationField={(field, value) => {
 							if (field === "reasoningEffort") {
-								const openAiCustomModelInfo =
-									apiConfiguration.openAiCustomModelInfo || openAiModelInfoSaneDefaults
+								const openAiCustomModelInfo = modelInfo
 
 								setApiConfigurationField("openAiCustomModelInfo", {
 									...openAiCustomModelInfo,
@@ -420,7 +426,7 @@ export const OpenAICompatible = ({
 							}
 						}}
 						modelInfo={{
-							...(apiConfiguration.openAiCustomModelInfo || openAiModelInfoSaneDefaults),
+							...modelInfo,
 							// GPT-5.6 系は tool calling と reasoning を併用できず、reasoning_effort を
 							// "none" にした場合のみ tool calling が通る。UI から None を選べないと
 							// Azure 経由の GPT-5.6 でエージェントが機能しないため選択肢に含める。
@@ -438,7 +444,7 @@ export const OpenAICompatible = ({
 					<VSCodeTextField
 						value={
 							apiConfiguration?.openAiCustomModelInfo?.maxTokens?.toString() ||
-							openAiModelInfoSaneDefaults.maxTokens?.toString()
+							defaultModelInfo.maxTokens?.toString()
 						}
 						type="text"
 						style={{
@@ -456,7 +462,7 @@ export const OpenAICompatible = ({
 							const value = parseInt((e.target as HTMLInputElement).value)
 
 							return {
-								...(apiConfiguration?.openAiCustomModelInfo || openAiModelInfoSaneDefaults),
+								...modelInfo,
 								maxTokens: isNaN(value) ? undefined : value,
 							}
 						})}
@@ -473,7 +479,7 @@ export const OpenAICompatible = ({
 					<VSCodeTextField
 						value={
 							apiConfiguration?.openAiCustomModelInfo?.contextWindow?.toString() ||
-							openAiModelInfoSaneDefaults.contextWindow?.toString()
+							defaultModelInfo.contextWindow?.toString()
 						}
 						type="text"
 						style={{
@@ -492,8 +498,8 @@ export const OpenAICompatible = ({
 							const parsed = parseInt(value)
 
 							return {
-								...(apiConfiguration?.openAiCustomModelInfo || openAiModelInfoSaneDefaults),
-								contextWindow: isNaN(parsed) ? openAiModelInfoSaneDefaults.contextWindow : parsed,
+								...modelInfo,
+								contextWindow: isNaN(parsed) ? defaultModelInfo.contextWindow : parsed,
 							}
 						})}
 						placeholder={t("settings:placeholders.numbers.contextWindow")}
@@ -510,11 +516,11 @@ export const OpenAICompatible = ({
 						<Checkbox
 							checked={
 								apiConfiguration?.openAiCustomModelInfo?.supportsImages ??
-								openAiModelInfoSaneDefaults.supportsImages
+								defaultModelInfo.supportsImages
 							}
 							onChange={handleInputChange("openAiCustomModelInfo", (checked) => {
 								return {
-									...(apiConfiguration?.openAiCustomModelInfo || openAiModelInfoSaneDefaults),
+									...modelInfo,
 									supportsImages: checked,
 								}
 							})}>
@@ -538,7 +544,7 @@ export const OpenAICompatible = ({
 					<VSCodeTextField
 						value={
 							apiConfiguration?.openAiCustomModelInfo?.inputPrice?.toString() ??
-							openAiModelInfoSaneDefaults.inputPrice?.toString()
+							defaultModelInfo.inputPrice?.toString()
 						}
 						type="text"
 						style={{
@@ -557,8 +563,8 @@ export const OpenAICompatible = ({
 							const parsed = parseFloat(value)
 
 							return {
-								...(apiConfiguration?.openAiCustomModelInfo ?? openAiModelInfoSaneDefaults),
-								inputPrice: isNaN(parsed) ? openAiModelInfoSaneDefaults.inputPrice : parsed,
+								...modelInfo,
+								inputPrice: isNaN(parsed) ? defaultModelInfo.inputPrice : parsed,
 							}
 						})}
 						placeholder={t("settings:placeholders.numbers.inputPrice")}
@@ -581,7 +587,7 @@ export const OpenAICompatible = ({
 					<VSCodeTextField
 						value={
 							apiConfiguration?.openAiCustomModelInfo?.outputPrice?.toString() ||
-							openAiModelInfoSaneDefaults.outputPrice?.toString()
+							defaultModelInfo.outputPrice?.toString()
 						}
 						type="text"
 						style={{
@@ -600,8 +606,8 @@ export const OpenAICompatible = ({
 							const parsed = parseFloat(value)
 
 							return {
-								...(apiConfiguration?.openAiCustomModelInfo || openAiModelInfoSaneDefaults),
-								outputPrice: isNaN(parsed) ? openAiModelInfoSaneDefaults.outputPrice : parsed,
+								...modelInfo,
+								outputPrice: isNaN(parsed) ? defaultModelInfo.outputPrice : parsed,
 							}
 						})}
 						placeholder={t("settings:placeholders.numbers.outputPrice")}
@@ -640,7 +646,7 @@ export const OpenAICompatible = ({
 							const parsed = parseFloat(value)
 
 							return {
-								...(apiConfiguration?.openAiCustomModelInfo ?? openAiModelInfoSaneDefaults),
+								...modelInfo,
 								cacheReadsPrice: isNaN(parsed) ? 0 : parsed,
 							}
 						})}
@@ -663,7 +669,7 @@ export const OpenAICompatible = ({
 
 				<Button
 					variant="secondary"
-					onClick={() => setApiConfigurationField("openAiCustomModelInfo", openAiModelInfoSaneDefaults)}>
+					onClick={() => setApiConfigurationField("openAiCustomModelInfo", defaultModelInfo)}>
 					{t("settings:providers.customModel.resetDefaults")}
 				</Button>
 			</div>

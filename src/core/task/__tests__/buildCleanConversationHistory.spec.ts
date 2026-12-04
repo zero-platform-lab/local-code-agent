@@ -69,9 +69,50 @@ describe("buildCleanConversationHistory", () => {
 		expect(out).toEqual([])
 	})
 
-	it("reasoning: encrypted_content が無ければ preserveReasoning=true でも捨てる", () => {
-		// Responses API は暗号化された reasoning しか受け付けない
+	it("reasoning: 暗号化も平文も無ければ preserveReasoning=true でも捨てる", () => {
 		const out = run([{ type: "reasoning", summary: ["s"], id: "r1" }], true)
+		expect(out).toEqual([])
+	})
+
+	it("reasoning: 平文の content があれば送る（Chat Completions で reasoning として戻す）", () => {
+		const out = run(
+			[{ type: "reasoning", summary: [], content: [{ type: "reasoning_text", text: "t" }], ts: 3 }],
+			true,
+		)
+		expect(out).toEqual([{ type: "reasoning", summary: [], content: [{ type: "reasoning_text", text: "t" }] }])
+		expect("encrypted_content" in out[0]).toBe(false)
+	})
+
+	it("reasoning: 平文の空の片は落とし、空だけなら item ごと捨てる", () => {
+		const out = run(
+			[
+				{
+					type: "reasoning",
+					content: [
+						{ type: "reasoning_text", text: "" },
+						{ type: "reasoning_text", text: "kept" },
+					],
+				},
+				{ type: "reasoning", content: [{ type: "reasoning_text", text: "" }] },
+				{ type: "reasoning", content: [] },
+			],
+			true,
+		)
+		expect(out).toEqual([{ type: "reasoning", content: [{ type: "reasoning_text", text: "kept" }] }])
+	})
+
+	it("reasoning: 暗号化と平文の両方があれば両方とも残す（送り先で選ぶ）", () => {
+		const out = run(
+			[{ type: "reasoning", encrypted_content: "enc", content: [{ type: "reasoning_text", text: "t" }] }],
+			true,
+		)
+		expect(out).toEqual([
+			{ type: "reasoning", encrypted_content: "enc", content: [{ type: "reasoning_text", text: "t" }] },
+		])
+	})
+
+	it("reasoning: preserveReasoning=false なら平文でも送らない", () => {
+		const out = run([{ type: "reasoning", content: [{ type: "reasoning_text", text: "t" }] }], false)
 		expect(out).toEqual([])
 	})
 

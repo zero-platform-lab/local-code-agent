@@ -46,7 +46,7 @@ pnpm --filter @openai-agent/types build
 - **開発ホストで動かす**：リポジトリを VS Code で開き、実行とデバッグから「Run Extension」を起動する（F5）。画面の変更を確かめるのに向く
 - **配布物を作って入れる**：`pnpm vsix:win32-x64` で `bin/` に `.vsix` ができる。`code --install-extension bin/<ファイル名>.vsix` で入れる
 
-接続先には、LAN の Ollama（`http://zero4:11434/v1`、モデルは `qwen3-coder:30b`）を使える。届かない場合は IP アドレス（`192.168.0.114`）で指定する。
+接続先には、LAN の Ollama（`http://<Ollama のホスト>:11434/v1`、モデルは `qwen3-coder:30b`）を使える。ホスト名で届かない場合は IP アドレスで指定する。
 
 ### 5. 検査を通す
 

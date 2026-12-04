@@ -424,7 +424,7 @@ describe("Task reasoning preservation", () => {
 		})
 	})
 
-	it("should fold plain text reasoning into the start of the message body", async () => {
+	it("should store plain text reasoning as a reasoning item before the message body", async () => {
 		const task = new Task({
 			provider: mockProvider as ClineProvider,
 			apiConfiguration: mockApiConfiguration,
@@ -458,16 +458,19 @@ describe("Task reasoning preservation", () => {
 			reasoningText,
 		)
 
-		// 平文 reasoning は Responses の item にできないので、独立 item ではなく
-		// 本文の先頭にテキストとして畳まれる（reasoning item は作られない）。
-		expect(task.messageStore.apiConversationHistory).toHaveLength(1)
-		const stored = task.messageStore.apiConversationHistory[0]
+		// 平文 reasoning は本文に混ぜず、本文より前の reasoning item として持つ。
+		// Chat Completions で送るときに assistant の reasoning フィールドへ戻すため。
+		expect(task.messageStore.apiConversationHistory).toHaveLength(2)
+		const [reasoningItem, messageItem] = task.messageStore.apiConversationHistory
 
-		expect(stored).toMatchObject({
+		expect(reasoningItem).toMatchObject({
+			type: "reasoning",
+			content: [{ type: "reasoning_text", text: reasoningText }],
+		})
+		expect(messageItem).toMatchObject({
 			type: "message",
 			role: "assistant",
-			content: `${reasoningText}\n${assistantText}`,
+			content: assistantText,
 		})
-		expect(stored.type).not.toBe("reasoning")
 	})
 })

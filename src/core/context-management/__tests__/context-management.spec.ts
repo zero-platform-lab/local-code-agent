@@ -283,7 +283,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -316,7 +316,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -351,7 +351,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Test below threshold
@@ -542,7 +542,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -592,7 +592,7 @@ describe("Context Management", () => {
 			const totalTokens = 70001 // Above threshold
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -648,7 +648,7 @@ describe("Context Management", () => {
 			const totalTokens = 70001 // Above threshold
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -690,7 +690,7 @@ describe("Context Management", () => {
 			const totalTokens = 70001 // Above threshold
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -748,7 +748,7 @@ describe("Context Management", () => {
 			const totalTokens = 60000 // Below allowedTokens but 60% of context window
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -797,7 +797,7 @@ describe("Context Management", () => {
 			const totalTokens = 40000 // 40% of context window
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -871,7 +871,7 @@ describe("Context Management", () => {
 			const totalTokens = 70001 // Above threshold
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const filesReadByAgent = ["src/test.ts", "src/utils.ts"]
@@ -944,7 +944,7 @@ describe("Context Management", () => {
 			const totalTokens = 70001 // Above threshold
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			const result = await manageContext({
@@ -1004,7 +1004,7 @@ describe("Context Management", () => {
 			const totalTokens = 70001 // Above threshold
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			await manageContext({
@@ -1075,7 +1075,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Mock the summarizeConversation function
@@ -1141,7 +1141,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Mock the summarizeConversation function
@@ -1209,7 +1209,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Reset any previous mock calls
@@ -1259,7 +1259,7 @@ describe("Context Management", () => {
 			const totalTokens = 50000
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			vi.clearAllMocks()
@@ -1320,7 +1320,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Account for the dynamic buffer which is 10% of context window (10,000 tokens)
@@ -1376,7 +1376,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Account for the dynamic buffer which is 10% of context window (10,000 tokens)
@@ -1431,7 +1431,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Below max tokens and buffer - no truncation
@@ -1477,7 +1477,7 @@ describe("Context Management", () => {
 			// Create messages with very small content in the last one to avoid token overflow
 			const messagesWithSmallContent = [
 				...messages.slice(0, -1),
-				{ ...messages[messages.length - 1], content: "" },
+				{ ...messages[messages.length - 1], content: "" } as ApiMessage,
 			]
 
 			// Account for the dynamic buffer which is 10% of context window (20,000 tokens for this test)

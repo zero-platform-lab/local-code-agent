@@ -34,10 +34,10 @@ beforeEach(() => {
 })
 
 // 履歴は AgentMessage（Responses item 列）になったので、1 回の追記が複数 item に割れる。
-// 平文 reasoning は Responses の item にできないため本文の先頭にテキストとして畳まれ、
-// 暗号化 reasoning だけが独立した reasoning item として本文より前に積まれる。
+// reasoning は本文とは別の reasoning item として、本文より前に積まれる。
+// 平文は content（reasoning_text）に、暗号化は encrypted_content に持つ。
 describe("addToApiConversationHistory - assistant メッセージ", () => {
-	it("平文 reasoning + 文字列 content: reasoning を本文の先頭に畳んだ message item 1 件になる", async () => {
+	it("平文 reasoning + 文字列 content: 平文の reasoning item と本文の message item を順に積む", async () => {
 		const { deps, apiConversationHistory, save } = makeDeps()
 
 		await addToApiConversationHistory(
@@ -46,19 +46,26 @@ describe("addToApiConversationHistory - assistant メッセージ", () => {
 			"thinking...",
 		)
 
-		expect(apiConversationHistory).toHaveLength(1)
-		const pushed = lastPushed(apiConversationHistory)
-		expect(pushed.type).toBe("message")
-		expect(pushed.role).toBe("assistant")
-		expect(pushed.content).toBe("thinking...\nhello")
-		expect(typeof pushed.ts).toBe("number")
+		expect(apiConversationHistory).toHaveLength(2)
+		const [reasoningItem, messageItem] = apiConversationHistory
+		expect(reasoningItem).toMatchObject({
+			type: "reasoning",
+			summary: [],
+			content: [{ type: "reasoning_text", text: "thinking..." }],
+		})
+		expect("encrypted_content" in reasoningItem).toBe(false)
+		expect(messageItem).toMatchObject({ type: "message", role: "assistant", content: "hello" })
+		// 思考を本文に混ぜない（モデルが自分の思考を発言として読み直すため）。
+		expect(JSON.stringify(messageItem)).not.toContain("thinking...")
+		expect(typeof reasoningItem.ts).toBe("number")
+		expect(reasoningItem.ts).toBe(messageItem.ts)
 		expect(save).toHaveBeenCalledTimes(1)
 		// assistant 分岐では tool_result 検証系は一切呼ばない
 		expect(mockedEffective).not.toHaveBeenCalled()
 		expect(mockedValidate).not.toHaveBeenCalled()
 	})
 
-	it("平文 reasoning + 配列 content: reasoning を先頭に足し、既存ブロックの中身は温存する", async () => {
+	it("平文 reasoning + 配列 content: 既存ブロックの中身は温存する", async () => {
 		const { deps, apiConversationHistory } = makeDeps()
 
 		await addToApiConversationHistory(
@@ -67,13 +74,14 @@ describe("addToApiConversationHistory - assistant メッセージ", () => {
 			"reasoned",
 		)
 
-		expect(apiConversationHistory).toHaveLength(1)
-		const pushed = lastPushed(apiConversationHistory)
-		expect(pushed.id).toBeUndefined()
-		expect(pushed.content).toBe("reasoned\na")
+		expect(apiConversationHistory).toHaveLength(2)
+		const [reasoningItem, messageItem] = apiConversationHistory
+		expect(reasoningItem.content).toEqual([{ type: "reasoning_text", text: "reasoned" }])
+		expect(messageItem.id).toBeUndefined()
+		expect(messageItem.content).toBe("a")
 	})
 
-	it("平文 reasoning + content 無し: reasoning だけの message item になる", async () => {
+	it("平文 reasoning + content 無し: reasoning item だけを積む", async () => {
 		const { deps, apiConversationHistory } = makeDeps()
 
 		await addToApiConversationHistory(
@@ -83,7 +91,24 @@ describe("addToApiConversationHistory - assistant メッセージ", () => {
 		)
 
 		expect(apiConversationHistory).toHaveLength(1)
-		expect(lastPushed(apiConversationHistory).content).toBe("solo-reason")
+		expect(lastPushed(apiConversationHistory)).toMatchObject({
+			type: "reasoning",
+			content: [{ type: "reasoning_text", text: "solo-reason" }],
+		})
+	})
+
+	it("暗号化と平文の両方があるときは、暗号化 reasoning だけを持つ", async () => {
+		const { deps, apiConversationHistory } = makeDeps({
+			getEncryptedContent: () => ({ encrypted_content: "ENC" }),
+		})
+
+		await addToApiConversationHistory(deps as never, { role: "assistant", content: "hi" } as never, "plain")
+
+		expect(apiConversationHistory).toHaveLength(2)
+		const [reasoningItem, messageItem] = apiConversationHistory
+		expect(reasoningItem).toMatchObject({ type: "reasoning", encrypted_content: "ENC" })
+		expect("content" in reasoningItem).toBe(false)
+		expect(messageItem).toMatchObject({ type: "message", content: "hi" })
 	})
 
 	it("暗号化 reasoning + 文字列 content: encrypted_content と id を持つ reasoning item を本文より前に積む", async () => {

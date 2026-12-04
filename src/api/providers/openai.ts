@@ -38,11 +38,123 @@ import { handleOpenAIError } from "./utils/openai-error-handler"
  * どちらも SDK の型には無いので、実体を見て拾う。片方しか見ないと、その
  * サーバの思考表示だけが黙って消える（実際 Ollama で消えていた）。
  */
-function readReasoningText(delta: unknown): string | undefined {
+function readReasoningText(delta: unknown): { text: string; field: ReasoningField } | undefined {
 	const candidate = delta as { reasoning_content?: unknown; reasoning?: unknown } | null | undefined
-	const text = candidate?.reasoning_content ?? candidate?.reasoning
+	if (typeof candidate?.reasoning_content === "string" && candidate.reasoning_content.length > 0) {
+		return { text: candidate.reasoning_content, field: "reasoning_content" }
+	}
+	if (typeof candidate?.reasoning === "string" && candidate.reasoning.length > 0) {
+		return { text: candidate.reasoning, field: "reasoning" }
+	}
+	return undefined
+}
 
-	return typeof text === "string" && text.length > 0 ? text : undefined
+/** gpt-oss 系のモデルか（gpt-oss-120b、gpt-oss:20b、openai/gpt-oss-120b など）。 */
+function isGptOss(modelId: string): boolean {
+	return /gpt-oss/i.test(modelId)
+}
+
+/** gpt-oss が受け付ける reasoning_effort（low / medium / high）に寄せる。 */
+function toGptOssEffort(
+	effort: OpenAI.Chat.ChatCompletionCreateParams["reasoning_effort"] | undefined,
+): "low" | "medium" | "high" | undefined {
+	switch (effort as string | null | undefined) {
+		case "none":
+		case "minimal":
+		case "low":
+			return "low"
+		case "medium":
+			return "medium"
+		case "high":
+		case "xhigh":
+			return "high"
+		/* v8 ignore start -- 到達不能: 渡る値は getOpenAiReasoning が設定値（none〜xhigh）から作るので必ず上のどれかに当たる。外れたら送らない（サーバ既定）側に倒す */
+		default:
+			return undefined
+		/* v8 ignore stop */
+	}
+}
+
+/** 平文の思考を載せるフィールド名。 */
+type ReasoningField = "reasoning" | "reasoning_content"
+
+/**
+ * Chat Completions の messages に、平文の思考を assistant の `reasoning`（または
+ * `reasoning_content`）として付け直す。
+ *
+ * gpt-oss はツール呼び出しが続く間、前の応答の思考を受け取る前提で作られている
+ * （OpenAI cookbook「How to handle the raw chain of thought in gpt-oss」: Chat Completions では
+ * `reasoning` で返し、final の後は捨てる）。vLLM（v0.13.0 以降）と Ollama は、これを
+ * ハーモニー形式の analysis に戻す。
+ *
+ * - 範囲は**最後の user メッセージより後**だけ（Codex CLI v0.50 の chat_completions.rs と同じ）。
+ *   新しい user の発言が来たら、それより前の思考は送らない。Ollama のテンプレートも
+ *   この範囲しか描かない。
+ * - フィールド名は、そのサーバが思考を送ってきたときの名前に合わせる（opencode と同じ）。
+ *   まだ受け取っていなければ `reasoning`（OpenAI の文書、Ollama、vLLM が読む名前）。
+ */
+function attachReasoning(
+	out: OpenAI.Chat.ChatCompletionMessageParam[],
+	reasoningByMessage: Map<OpenAI.Chat.ChatCompletionMessageParam, string>,
+	field: ReasoningField,
+): void {
+	let lastUser = -1
+	out.forEach((message, index) => {
+		if (message.role === "user") lastUser = index
+	})
+	out.forEach((message, index) => {
+		const text = reasoningByMessage.get(message)
+		if (index > lastUser && text) {
+			;(message as unknown as Record<string, unknown>)[field] = text
+		}
+	})
+}
+
+/**
+ * ツールの結果の直後に来た user の文字だけのメッセージを、最後の tool メッセージへ合流させる
+ * （Roo Code の openai-format.ts の mergeToolResultText と同じやり方）。
+ *
+ * 拡張はツールの結果ごとに environment_details を別のテキストとして足す。これを
+ * 独立した user メッセージにすると「最後の user」が毎回ツールの後ろへずれ、思考が
+ * 1 往復ごとに捨てられる（Ollama はテンプレートで、こちらは attachReasoning で）。
+ * 画像を含むときは合流させない（tool メッセージは画像を運べない）。
+ */
+function mergeIntoLastToolMessage(
+	out: OpenAI.Chat.ChatCompletionMessageParam[],
+	content: string | import("@openai-agent/types").AgentMessageContentPart[],
+): boolean {
+	const last = out[out.length - 1]
+	/* v8 ignore if -- 到達不能: 呼ぶのはツールの結果の直後だけで、そのとき末尾は必ず文字列の content を持つ tool メッセージ。崩れたら合流させない側に倒す */
+	if (last?.role !== "tool" || typeof last.content !== "string") return false
+	const parts = typeof content === "string" ? [{ type: "input_text" as const, text: content }] : content
+	const texts: string[] = []
+	for (const part of parts) {
+		if (part.type !== "input_text" && part.type !== "output_text") return false
+		if (part.text) texts.push(part.text)
+	}
+	if (texts.length > 0) last.content = `${last.content}\n\n${texts.join("\n")}`
+	return true
+}
+
+/**
+ * Responses API に送る item 列にする。
+ *
+ * Responses API が受け取る reasoning は `encrypted_content` を持つものだけ。平文の思考
+ * （Chat Completions の経路で受け取ったもの）は送らず、暗号化 reasoning からも平文の
+ * `content` を外す。
+ */
+function toResponsesInput(messages: AgentMessage[]): OpenAI.Responses.ResponseInputItem[] {
+	const out: AgentMessage[] = []
+	for (const item of messages) {
+		if (item.type !== "reasoning") {
+			out.push(item)
+			continue
+		}
+		if (!item.encrypted_content) continue
+		const { content: _plain, ...encrypted } = item
+		out.push(encrypted)
+	}
+	return out as unknown as OpenAI.Responses.ResponseInputItem[]
 }
 
 /**
@@ -102,6 +214,8 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 	// 既存契約は encrypted_content: string 1 個を想定）。
 	// 複数 reasoning items がある場合の順序保証は後続で強化する。
 	private lastResponsesReasoning: { encrypted_content: string; id?: string } | undefined
+	/** このサーバが平文の思考を送ってきたときのフィールド名。返すときも同じ名前を使う。 */
+	private reasoningField: ReasoningField | undefined
 	getEncryptedContent(): { encrypted_content: string; id?: string } | undefined {
 		return this.lastResponsesReasoning
 	}
@@ -197,6 +311,13 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 			tools: this.convertToolsForOpenAI(metadata?.tools),
 			tool_choice: metadata?.tool_choice,
 			parallel_tool_calls: metadata?.parallelToolCalls ?? true,
+		}
+		if (reasoning && isGptOss(modelId)) {
+			// gpt-oss は思考を切れず、受け付ける effort は low / medium / high だけ。
+			// 下の「tools があるなら none」は GPT-5.x 向けの回避策で、gpt-oss に "none" を送ると
+			// vLLM は 400 を返す（Ollama は黙って別の値に読み替える）。範囲外の値は近い値に寄せる
+			// （Ollama の読み替えと同じ: none / minimal → low、xhigh → high）。
+			return { ...base, reasoning_effort: toGptOssEffort(reasoning.reasoning_effort) }
 		}
 		if (reasoning) {
 			// GPT-5.x の chat/completions は **reasoning_effort + 関数ツールの併用が非対応**。
@@ -377,10 +498,11 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 						}
 					}
 
-					const reasoningText = readReasoningText(delta)
+					const reasoning = readReasoningText(delta)
 
-					if (reasoningText) {
-						yield { type: "reasoning", text: reasoningText }
+					if (reasoning) {
+						this.reasoningField = reasoning.field
+						yield { type: "reasoning", text: reasoning.text }
 					}
 
 					yield* this.processToolCalls(delta, finishReason, activeToolCallIds)
@@ -619,10 +741,11 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 					}
 				}
 
-				const reasoningText = readReasoningText(delta)
+				const reasoning = readReasoningText(delta)
 
-				if (reasoningText) {
-					yield { type: "reasoning", text: reasoningText }
+				if (reasoning) {
+					this.reasoningField = reasoning.field
+					yield { type: "reasoning", text: reasoning.text }
 				}
 
 				yield* this.processToolCalls(delta, finishReason, activeToolCallIds)
@@ -689,7 +812,7 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 			instructions: systemPrompt,
 			// AgentMessage[] は既に Responses API の item 型を土台にしているため変換不要。
 			// 内部型（拡張独自メタ ts / isSummary 等）を SDK 型として渡すため as で吸収する。
-			input: messages as unknown as OpenAI.Responses.ResponseInputItem[],
+			input: toResponsesInput(messages),
 			stream: streaming as any,
 			// reasoning items の multi-turn 受け渡しに必要。stateless（store:false）でも
 			// 次のリクエストに encrypted_content を貼り直せば思考の連続性が保てる。
@@ -881,13 +1004,23 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 	 * - `type:"message"` (role/content) → そのまま
 	 * - `type:"function_call"` → assistant.tool_calls[]
 	 * - `type:"function_call_output"` → { role:"tool", tool_call_id, content }
-	 * - `type:"reasoning"` → 送らない（Chat Completions では扱えないため）
+	 * - `type:"reasoning"` → 平文の思考は、直後の assistant メッセージの `reasoning` に付ける
+	 *   （attachReasoning）。暗号化 reasoning は Chat Completions では扱えないので送らない。
 	 *
 	 * assistant の連続する function_call は 1 メッセージに束ねる（Chat Completions の
-	 * `tool_calls` は配列）。それ以外の item はそのまま個別メッセージに落とす。
+	 * `tool_calls` は配列）。ツールの結果の直後の user の文字だけのメッセージは、tool
+	 * メッセージへ合流させる（mergeIntoLastToolMessage）。それ以外の item はそのまま
+	 * 個別メッセージに落とす。
 	 */
 	protected agentMessagesToChatCompletion(messages: AgentMessage[]): OpenAI.Chat.ChatCompletionMessageParam[] {
 		const out: OpenAI.Chat.ChatCompletionMessageParam[] = []
+		const reasoningByMessage = new Map<OpenAI.Chat.ChatCompletionMessageParam, string>()
+		// 直前の reasoning item の平文。次に積む assistant メッセージに付ける。
+		let pendingReasoning = ""
+		const takeReasoning = (message: OpenAI.Chat.ChatCompletionAssistantMessageParam) => {
+			if (pendingReasoning) reasoningByMessage.set(message, pendingReasoning)
+			pendingReasoning = ""
+		}
 		let pendingAssistantToolCalls: OpenAI.Chat.ChatCompletionMessageToolCall[] | undefined
 		const flushPendingToolCalls = () => {
 			if (pendingAssistantToolCalls && pendingAssistantToolCalls.length > 0) {
@@ -900,17 +1033,22 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 				if (last && last.role === "assistant" && !last.tool_calls) {
 					last.tool_calls = pendingAssistantToolCalls
 				} else {
-					out.push({
+					const message: OpenAI.Chat.ChatCompletionAssistantMessageParam = {
 						role: "assistant",
 						content: "",
 						tool_calls: pendingAssistantToolCalls,
-					})
+					}
+					takeReasoning(message)
+					out.push(message)
 				}
 			}
 			pendingAssistantToolCalls = undefined
 		}
 
+		let previousItemType: AgentMessage["type"] | undefined
 		for (const item of messages) {
+			const followsToolOutput = previousItemType === "function_call_output"
+			previousItemType = item.type
 			switch (item.type) {
 				case "message": {
 					flushPendingToolCalls()
@@ -922,6 +1060,11 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 						break
 					}
 					if (role === "user") {
+						// 応答に付かなかった思考（直後が user）は送らない。
+						pendingReasoning = ""
+						// 合流させるのは、ツールの結果のすぐ後ろの 1 件だけ（元は同じ user メッセージに
+						// 入っていた文字）。その次の user メッセージは利用者の新しい発言なので独立させる。
+						if (followsToolOutput && mergeIntoLastToolMessage(out, item.content)) break
 						out.push({
 							role: "user",
 							content:
@@ -932,10 +1075,12 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 						break
 					}
 					// assistant
-					out.push({
+					const message: OpenAI.Chat.ChatCompletionAssistantMessageParam = {
 						role: "assistant",
 						content: typeof item.content === "string" ? item.content : renderPartsAsText(item.content),
-					})
+					}
+					takeReasoning(message)
+					out.push(message)
 					break
 				}
 				case "function_call": {
@@ -957,13 +1102,16 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 					break
 				}
 				case "reasoning": {
-					// Chat Completions API では reasoning items は扱えない。捨てる。
+					// 暗号化 reasoning（GPT-5 系）は Chat Completions では扱えない。平文だけを拾う。
 					// GPT-5 系で reasoning を活かしたい場合は openAiUseResponsesApi=true 経路を使うこと。
+					flushPendingToolCalls()
+					pendingReasoning += (item.content ?? []).map((part) => part.text).join("")
 					break
 				}
 			}
 		}
 		flushPendingToolCalls()
+		attachReasoning(out, reasoningByMessage, this.reasoningField ?? "reasoning")
 		return out
 	}
 

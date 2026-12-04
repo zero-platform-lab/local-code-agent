@@ -72,16 +72,28 @@ export interface AgentMessageFunctionCallOutputItem {
 }
 
 /**
- * 推論（reasoning）item。GPT-5 系の思考の連続性を multi-turn で保つために
- * `encrypted_content` を持ち回る。
+ * 推論（reasoning）item。思考の連続性を multi-turn で保つために持ち回る。
+ *
+ * - GPT-5 系（Responses API）は `encrypted_content` を返す。
+ * - gpt-oss などを OpenAI 互換サーバ（vLLM / Ollama）で動かすと、思考は平文で届く。
+ *   それは `content` に `reasoning_text` として持つ（Responses API の reasoning item と同じ形）。
+ *   Chat Completions で送るときは assistant メッセージの `reasoning` フィールドに戻す。
  */
 export interface AgentMessageReasoningItem {
 	type: "reasoning"
-	/** SDK 上は暗号化された不透明バイト列。プレーンテキストは持たない。 */
+	/** SDK 上は暗号化された不透明バイト列。 */
 	encrypted_content?: string
 	/** SDK が返す要約。text だけの item もある。 */
 	summary?: unknown[]
+	/** 平文の思考。 */
+	content?: AgentMessageReasoningText[]
 	id?: string
+}
+
+/** 平文の思考 1 片。 */
+export interface AgentMessageReasoningText {
+	type: "reasoning_text"
+	text: string
 }
 
 /** すべての item 種類の union。 */

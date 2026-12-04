@@ -49,8 +49,8 @@ export async function addToApiConversationHistory(
 		const reasoningData = handler.getEncryptedContent?.()
 		const items: AgentMessage[] = []
 
-		// 暗号化 reasoning は独立 item として本文より前に置く（Responses が要求する順序）。
-		// 平文 reasoning は Responses item にできないので本文の先頭に畳む。
+		// reasoning は独立 item として本文より前に置く（Responses が要求する順序）。
+		// 暗号化 reasoning（GPT-5 系の Responses）はそのまま持つ。
 		if (reasoningData?.encrypted_content) {
 			items.push({
 				type: "reasoning",
@@ -59,10 +59,15 @@ export async function addToApiConversationHistory(
 				...(reasoningData.id ? { id: reasoningData.id } : {}),
 				ts,
 			})
+		} else if (reasoning) {
+			// 平文 reasoning（gpt-oss を vLLM / Ollama で動かした場合など）。かつては本文の先頭に
+			// 文字列として畳んでいたが、そうするとモデルは自分の思考を「発言」として読み直し、
+			// サーバも思考として扱えない（ハーモニー形式では analysis ではなく commentary や
+			// final に描かれる）。思考として送り返せるよう item のまま持つ。
+			items.push({ type: "reasoning", summary: [], content: [{ type: "reasoning_text", text: reasoning }], ts })
 		}
 
-		const content = reasoning ? prependReasoningText(message.content, reasoning) : message.content
-		items.push(...messageToAgentItems("assistant", content, { ts }))
+		items.push(...messageToAgentItems("assistant", message.content, { ts }))
 
 		history.push(...items)
 	} else {
@@ -112,18 +117,4 @@ function isAssistantTurn(item: AgentMessage | undefined): boolean {
 	if (!item) return false
 	if (item.type === "function_call") return true
 	return item.type === "message" && item.role === "assistant"
-}
-
-/** 平文 reasoning を本文の先頭にテキストとして畳む。 */
-function prependReasoningText(content: MessageParam["content"], reasoning: string): MessageParam["content"] {
-	if (typeof content === "string") {
-		return [
-			{ type: "text", text: reasoning },
-			{ type: "text", text: content },
-		]
-	}
-	if (Array.isArray(content)) {
-		return [{ type: "text", text: reasoning }, ...content]
-	}
-	return [{ type: "text", text: reasoning }]
 }

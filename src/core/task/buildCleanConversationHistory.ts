@@ -10,8 +10,9 @@ import type { ApiMessage } from "../task-persistence"
  *
  * - 拡張独自のメタデータ（ts / condense* / truncation* / isSummary）を落とす
  *   （送信 body に載せると互換サーバが未知フィールドで弾くことがある）
- * - `encrypted_content` を持たない reasoning item を落とす
- *   （Responses API は暗号化された reasoning しか受け付けない）
+ * - 中身の無い reasoning item を落とす。中身は `encrypted_content`（Responses API）か、
+ *   平文の `content`（Chat Completions の `reasoning` フィールドで戻す）のどちらか。
+ *   平文だけの item を Responses API に送らないのは、送る側（openai.ts）が受け持つ。
  *
  * `includeReasoning` は **既定で true**。`include: ["reasoning.encrypted_content"]` で
  * 受け取った思考を次ターンに戻すのが multi-turn reasoning の要件なので、通常の推論
@@ -26,13 +27,15 @@ export function buildCleanConversationHistory(messages: ApiMessage[], includeRea
 
 	for (const msg of messages) {
 		if (msg.type === "reasoning") {
-			// 暗号化されていない reasoning は送れない（Responses API は encrypted のみ受ける）。
-			if (!msg.encrypted_content) continue
 			if (!includeReasoning) continue
+			const content = msg.content?.filter((part) => part.text.length > 0)
+			const hasContent = !!content && content.length > 0
+			if (!msg.encrypted_content && !hasContent) continue
 			out.push({
 				type: "reasoning",
-				encrypted_content: msg.encrypted_content,
+				...(msg.encrypted_content ? { encrypted_content: msg.encrypted_content } : {}),
 				...(msg.summary !== undefined ? { summary: msg.summary } : {}),
+				...(hasContent ? { content } : {}),
 				...(msg.id ? { id: msg.id } : {}),
 			})
 			continue

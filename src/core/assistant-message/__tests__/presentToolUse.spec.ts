@@ -5,10 +5,11 @@
 // ゲート判定だけを固定する。ここで守る不変条件:
 //   1. **利用者が拒否したらツールは 1 度も dispatch されない**（ExecuteCommandTool.invariants と同形）
 //   2. native プロトコルの約束: tool_use には必ず tool_result を 1 つだけ返す
-//      （id 欠落・拒否・nativeArgs 欠落・検証失敗・繰り返し・未知ツールのどれでも欠けない/重複しない）
+//      （id 欠落・拒否・nativeArgs 欠落・検証失敗・未知ツールのどれでも欠けない/重複しない）
 //   3. 承認コメントは別 tool_result にせず実際の結果へマージする
 //   4. パース/検証で壊れた入力でも throw で落とさない（best-effort の記録失敗も握りつぶす）
 //   5. ファイルを書き換える tool の前だけ checkpoint を取る
+//   6. 繰り返しは、道具が置いた結果で、実行の後に数える
 //
 // toolDispatch / validateToolUse / describeToolUse / i18n は贋物に差し替える。
 
@@ -24,7 +25,10 @@ const mocks = vi.hoisted(() => ({
 	toolDispatch: {} as Record<string, unknown>,
 	validateToolUse: vi.fn((..._a: unknown[]) => undefined),
 	isValidToolName: vi.fn((..._a: unknown[]) => true),
+	recordToolRepetition: vi.fn(async (..._a: unknown[]) => undefined),
 }))
+
+vi.mock("../recordToolRepetition", () => ({ recordToolRepetition: mocks.recordToolRepetition }))
 
 vi.mock("../toolDispatch", () => ({ toolDispatch: mocks.toolDispatch }))
 
@@ -51,7 +55,6 @@ interface HostOptions {
 	state?: Record<string, unknown>
 	modelInfo?: Record<string, unknown>
 	askResponse?: { response: string; text?: string; images?: string[] }
-	repetition?: { allowExecution: boolean; askUser?: { messageKey: string; messageDetail: string } }
 	checkpointSave?: (...args: unknown[]) => Promise<unknown>
 }
 
@@ -71,9 +74,7 @@ function makeHost(options: HostOptions = {}) {
 		},
 		mistakeTracker: { count: 0 },
 		tokenUsageTracker: { recordToolUsage: vi.fn(), recordToolError: vi.fn() },
-		toolRepetitionDetector: {
-			check: vi.fn((..._a: unknown[]) => options.repetition ?? { allowExecution: true }),
-		},
+		toolRepetitionDetector: {},
 		pushToolResultToUserContent: vi.fn((..._a: unknown[]) => true),
 		providerRef: { deref: vi.fn(() => (options.noProvider ? undefined : provider)) },
 		api: { getModel: vi.fn(() => ({ id: "m", info: options.modelInfo ?? {} })) },
@@ -525,95 +526,93 @@ describe("presentToolUse - 検証失敗", () => {
 	})
 })
 
-// --- 8. 繰り返し検出 ---------------------------------------------------------
+// --- 8. 繰り返しの判定 -------------------------------------------------------
 
-describe("presentToolUse - 繰り返し検出", () => {
-	it("繰り返し上限に達し、コメント返信付きなら feedback を反映して実行しない", async () => {
-		const { cline } = makeHost({
-			repetition: {
-				allowExecution: false,
-				askUser: { messageKey: "mistake_limit_reached", messageDetail: "repeated {toolName}" },
-			},
-			askResponse: { response: "messageResponse", text: "別の手で", images: ["data:image/png;base64,z"] },
-		})
-		const handle = vi.fn(async () => undefined)
-		mocks.toolDispatch.read_file = { handle }
-
-		await presentToolUse(cline as never, makeBlock())
-
-		expect(cline.ask).toHaveBeenCalledWith("mistake_limit_reached", "repeated read_file")
-		expect(
-			cline.stream.userMessageContent.some((b) =>
-				String((b as { text?: string }).text ?? "").includes("別の手で"),
-			),
-		).toBe(true)
-		expect(cline.say).toHaveBeenCalledWith("user_feedback", "別の手で", ["data:image/png;base64,z"])
-		expect(String(results(cline)[0].content)).toContain("repetition limit reached")
-		expect(handle).not.toHaveBeenCalled()
-	})
-
-	it("繰り返し上限だがコメント無し（messageResponse 以外）でも結果は 1 件返す", async () => {
-		const { cline } = makeHost({
-			repetition: {
-				allowExecution: false,
-				askUser: { messageKey: "mistake_limit_reached", messageDetail: "repeated {toolName}" },
-			},
-			askResponse: { response: "yesButtonClicked" },
-		})
-		const handle = vi.fn(async () => undefined)
-		mocks.toolDispatch.read_file = { handle }
-
-		await presentToolUse(cline as never, makeBlock())
-
-		expect(cline.say).not.toHaveBeenCalledWith("user_feedback", expect.anything(), expect.anything())
-		expect(String(results(cline)[0].content)).toContain("repetition limit reached")
-		expect(handle).not.toHaveBeenCalled()
-	})
-
-	it("Autopilot では、上限に達する繰り返しでも判定せずに実行する", async () => {
-		const blocked = {
-			allowExecution: false,
-			askUser: { messageKey: "mistake_limit_reached", messageDetail: "repeated {toolName}" },
+describe("presentToolUse - 繰り返しの判定", () => {
+	// 結果を見て数える。実行の前には判定しない（以前は実行の前に止めていた）。
+	it("道具が結果を置いた後に、その結果で数える", async () => {
+		const { cline } = makeHost({ state: { mode: "code", customModes: [], autonomyMode: "auto" } })
+		mocks.toolDispatch.read_file = {
+			handle: vi.fn(async (_t: unknown, _b: unknown, cb: any) => cb.pushToolResult("body")),
 		}
-		const { cline } = makeHost({
-			state: { mode: "code", customModes: [], autonomyMode: "autopilot" },
-			repetition: blocked,
+		const block = makeBlock()
+
+		await presentToolUse(cline as never, block)
+
+		expect(mocks.recordToolRepetition).toHaveBeenCalledWith(cline, block, "call_1", "body", {
+			writesFiles: false,
+			autopilot: false,
 		})
-		const handle = vi.fn(async () => undefined)
-		mocks.toolDispatch.read_file = { handle }
-
-		await presentToolUse(cline as never, makeBlock())
-
-		expect(cline.toolRepetitionDetector.check).not.toHaveBeenCalled()
-		expect(cline.ask).not.toHaveBeenCalledWith("mistake_limit_reached", expect.anything())
-		expect(handle).toHaveBeenCalledTimes(1)
 	})
 
-	it("Auto では、同じ繰り返しを判定して止める（Autopilot との対比）", async () => {
-		const { cline } = makeHost({
-			state: { mode: "code", customModes: [], autonomyMode: "auto" },
-			repetition: {
-				allowExecution: false,
-				askUser: { messageKey: "mistake_limit_reached", messageDetail: "repeated {toolName}" },
-			},
-		})
-		const handle = vi.fn(async () => undefined)
-		mocks.toolDispatch.read_file = { handle }
+	it("ファイルを書き換える道具か、自動操縦かを渡す", async () => {
+		const { cline } = makeHost({ state: { mode: "code", customModes: [], autonomyMode: "autopilot" } })
+		mocks.toolDispatch.write_to_file = {
+			handle: vi.fn(async (_t: unknown, _b: unknown, cb: any) => cb.pushToolResult("ok")),
+			savesCheckpoint: true,
+		}
 
-		await presentToolUse(cline as never, makeBlock())
+		await presentToolUse(cline as never, makeBlock({ name: "write_to_file" as never }))
 
-		expect(cline.toolRepetitionDetector.check).toHaveBeenCalledTimes(1)
-		expect(handle).not.toHaveBeenCalled()
+		expect(mocks.recordToolRepetition.mock.calls[0][4]).toEqual({ writesFiles: true, autopilot: true })
 	})
 
-	it("allowExecution=false でも askUser が無ければ通常どおり dispatch する", async () => {
-		const { cline } = makeHost({ repetition: { allowExecution: false } })
-		const handle = vi.fn(async () => undefined)
-		mocks.toolDispatch.read_file = { handle }
+	it("承認時の利用者の言葉は、数える結果に含めない", async () => {
+		const { cline } = makeHost({ askResponse: { response: "yesButtonClicked", text: "go" } })
+		mocks.toolDispatch.read_file = {
+			handle: vi.fn(async (_t: unknown, _b: unknown, cb: any) => {
+				await cb.askApproval("tool", "{}")
+				cb.pushToolResult("body")
+			}),
+		}
 
 		await presentToolUse(cline as never, makeBlock())
 
-		expect(handle).toHaveBeenCalledTimes(1)
+		expect(mocks.recordToolRepetition.mock.calls[0][3]).toBe("body")
+	})
+
+	// 引数が空の update_todo_list が毎回同じエラーを返し続けた（4k の実機）。実行の前に返した
+	// エラーも、モデルに返した結果なので数える。
+	it("実行の前に返したエラー（引数の欠け・検証の失敗・未知の道具）でも数える", async () => {
+		const { cline } = makeHost()
+
+		await presentToolUse(cline as never, makeBlock({ nativeArgs: undefined }))
+		mocks.validateToolUse.mockImplementation(() => {
+			throw new Error("not allowed")
+		})
+		await presentToolUse(cline as never, makeBlock())
+		mocks.validateToolUse.mockImplementation(() => undefined)
+		await presentToolUse(cline as never, makeBlock({ name: "no_such_tool" as never }))
+
+		const counted = mocks.recordToolRepetition.mock.calls.map((c) => [c[3], c[4]])
+		expect(counted).toEqual(results(cline).map((r) => [r.content, { writesFiles: false, autopilot: false }]))
+		expect(counted).toHaveLength(3)
+	})
+
+	it("直前の拒否で飛ばした呼び出しは数えない（モデルの繰り返しではない）", async () => {
+		const { cline } = makeHost({ didRejectTool: true })
+
+		await presentToolUse(cline as never, makeBlock())
+
+		expect(mocks.recordToolRepetition).not.toHaveBeenCalled()
+	})
+
+	it("結果を置かなかった呼び出し・途中の断片・中断された作業では数えない", async () => {
+		const { cline } = makeHost()
+		mocks.toolDispatch.read_file = { handle: vi.fn(async () => undefined) }
+		await presentToolUse(cline as never, makeBlock())
+		await presentToolUse(cline as never, makeBlock({ partial: true }))
+
+		const aborted = makeHost().cline as typeof cline & { abort?: boolean }
+		mocks.toolDispatch.read_file = {
+			handle: vi.fn(async (_t: unknown, _b: unknown, cb: any) => {
+				cb.pushToolResult("body")
+				aborted.abort = true
+			}),
+		}
+		await presentToolUse(aborted as never, makeBlock())
+
+		expect(mocks.recordToolRepetition).not.toHaveBeenCalled()
 	})
 })
 

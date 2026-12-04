@@ -31,7 +31,9 @@ describe("presentAssistantMessage - Image Handling in Native Tool Calling", () =
 			},
 			tokenUsageTracker: { recordToolUsage: vi.fn(), recordToolError: vi.fn() },
 			toolRepetitionDetector: {
-				check: vi.fn().mockReturnValue({ allowExecution: true }),
+				record: vi.fn().mockReturnValue({ level: "none", count: 1 }),
+				noteFileState: vi.fn(),
+				changedFiles: vi.fn().mockReturnValue([]),
 			},
 			providerRef: {
 				deref: () => ({

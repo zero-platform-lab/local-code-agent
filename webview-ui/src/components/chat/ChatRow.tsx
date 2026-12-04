@@ -1463,6 +1463,22 @@ export const ChatRowContent = ({
 						/>
 					)
 				}
+				case "tool_repetition": {
+					// 進んでいない繰り返しを見つけて、モデルに立て直しを促した知らせ（FR-LOOP-10c）。
+					const notice = safeJsonParse<{ tool: string; count: number; level: "nudge" | "replan" | "stop" }>(
+						message.text,
+					)
+					if (!notice) return null
+					return (
+						<WarningRow
+							title={t("chat:toolRepetition.title")}
+							message={t(`chat:toolRepetition.${notice.level}`, {
+								tool: notice.tool,
+								count: notice.count,
+							})}
+						/>
+					)
+				}
 				default:
 					return (
 						<>

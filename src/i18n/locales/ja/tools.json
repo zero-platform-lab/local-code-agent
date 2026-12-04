@@ -8,6 +8,7 @@
 		"indentationAt": "（{{line}} 行目を含むまとまり）"
 	},
 	"toolRepetitionLimitReached": "Agentが同じ操作（{{toolName}}）を繰り返し試みるループに陥っているようです。これは現在の方法に問題がある可能性を示しています。タスクの言い換え、より具体的な指示の提供、または別のアプローチへの誘導を検討してください。",
+	"toolRepetitionStopped": "作業を止めました。ファイルが変わらないまま、同じ呼び出し（{{toolName}}）が同じ結果を {{count}} 回返し、知らせても方針が変わりませんでした。自動操縦では、同じ所を回り続けずに作業を終えます。会話を確かめ、より具体的な指示で新しい作業を始めてください。",
 	"unknownToolError": "Agentが不明なツールを使用しようとしました:「{{toolName}}」。再試行中...",
 	"codebaseSearch": {
 		"approval": "コードベースで '{{query}}' を検索中..."

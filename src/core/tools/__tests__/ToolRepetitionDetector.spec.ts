@@ -1,564 +1,150 @@
-// npx vitest run src/core/tools/__tests__/ToolRepetitionDetector.spec.ts
+// npx vitest run core/tools/__tests__/ToolRepetitionDetector.spec.ts
 
 import type { ToolName } from "@openai-agent/types"
 
 import type { ToolUse } from "../../../shared/tools"
 
-import { ToolRepetitionDetector } from "../ToolRepetitionDetector"
+import { REPETITION_THRESHOLDS, ToolRepetitionDetector } from "../ToolRepetitionDetector"
 
-vitest.mock("../../../i18n", () => ({
-	t: vitest.fn((key, options) => {
-		// For toolRepetitionLimitReached key, return a message with the tool name.
-		if (key === "tools:toolRepetitionLimitReached" && options?.toolName) {
-			return `Agent appears to be stuck in a loop, attempting the same action (${options.toolName}) repeatedly. This might indicate a problem with its current strategy.`
-		}
-		return key
-	}),
-}))
+function call(name: string, params: Record<string, string> = {}, nativeArgs?: Record<string, unknown>): ToolUse {
+	return { type: "tool_use", name: name as ToolName, params, partial: false, nativeArgs } as ToolUse
+}
 
-function createToolUse(name: string, displayName?: string, params: Record<string, string> = {}): ToolUse {
-	return {
-		type: "tool_use",
-		name: (displayName || name) as ToolName,
-		params,
-		partial: false,
-	}
+/** 同じ呼び出しと結果を n 回記録し、段階の並びを返す。 */
+function levels(detector: ToolRepetitionDetector, n: number, tool = call("read_file", { path: "a.js" }), result = "r") {
+	return Array.from({ length: n }, () => detector.record(tool, result).level)
 }
 
 describe("ToolRepetitionDetector", () => {
-	// ===== Initialization tests =====
-	describe("initialization", () => {
-		it("should default to a limit of 3 if no argument provided", () => {
-			const detector = new ToolRepetitionDetector()
-			// We'll verify this through behavior in subsequent tests
-
-			// First call (counter = 0)
-			const result1 = detector.check(createToolUse("test", "test-tool"))
-			expect(result1.allowExecution).toBe(true)
-
-			// Second identical call (counter = 1)
-			const result2 = detector.check(createToolUse("test", "test-tool"))
-			expect(result2.allowExecution).toBe(true)
-
-			// Third identical call (counter = 2)
-			const result3 = detector.check(createToolUse("test", "test-tool"))
-			expect(result3.allowExecution).toBe(true)
-
-			// Fourth identical call (counter = 3) reaches the default limit
-			const result4 = detector.check(createToolUse("test", "test-tool"))
-			expect(result4.allowExecution).toBe(false)
-		})
-
-		it("should use the custom limit when provided", () => {
-			const customLimit = 2
-			const detector = new ToolRepetitionDetector(customLimit)
-
-			// First call (counter = 0)
-			const result1 = detector.check(createToolUse("test", "test-tool"))
-			expect(result1.allowExecution).toBe(true)
-
-			// Second identical call (counter = 1)
-			const result2 = detector.check(createToolUse("test", "test-tool"))
-			expect(result2.allowExecution).toBe(true)
-
-			// Third identical call (counter = 2) reaches the custom limit
-			const result3 = detector.check(createToolUse("test", "test-tool"))
-			expect(result3.allowExecution).toBe(false)
-		})
+	it("同じ呼び出しが同じ結果を返すたびに数え、3 回目で注意、5 回目で立て直し、7 回目で止める", () => {
+		expect(REPETITION_THRESHOLDS).toEqual({ nudge: 3, replan: 5, stop: 7 })
+		expect(levels(new ToolRepetitionDetector(), 8)).toEqual([
+			"none",
+			"none",
+			"nudge",
+			"nudge",
+			"replan",
+			"replan",
+			"stop",
+			"stop",
+		])
 	})
 
-	// ===== No Repetition tests =====
-	describe("no repetition", () => {
-		it("should allow execution for different tool calls", () => {
-			const detector = new ToolRepetitionDetector()
-
-			const result1 = detector.check(createToolUse("first", "first-tool"))
-			expect(result1.allowExecution).toBe(true)
-			expect(result1.askUser).toBeUndefined()
-
-			const result2 = detector.check(createToolUse("second", "second-tool"))
-			expect(result2.allowExecution).toBe(true)
-			expect(result2.askUser).toBeUndefined()
-
-			const result3 = detector.check(createToolUse("third", "third-tool"))
-			expect(result3.allowExecution).toBe(true)
-			expect(result3.askUser).toBeUndefined()
-		})
-
-		it("should reset the counter when different tool calls are made", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// First call
-			detector.check(createToolUse("same", "same-tool"))
-
-			// Second identical call would reach limit of 2, but we'll make a different call
-			detector.check(createToolUse("different", "different-tool"))
-
-			// Back to the first tool - should be allowed since counter was reset
-			const result = detector.check(createToolUse("same", "same-tool"))
-			expect(result.allowExecution).toBe(true)
-		})
+	it("回数を返す", () => {
+		const detector = new ToolRepetitionDetector()
+		levels(detector, 2)
+		expect(detector.record(call("read_file", { path: "a.js" }), "r")).toEqual({ level: "nudge", count: 3 })
 	})
 
-	// ===== Repetition Below Limit tests =====
-	describe("repetition below limit", () => {
-		it("should allow execution when repetition is below limit and block when limit reached", () => {
-			const detector = new ToolRepetitionDetector(3)
-
-			// First call (counter = 0)
-			const result1 = detector.check(createToolUse("repeat", "repeat-tool"))
-			expect(result1.allowExecution).toBe(true)
-
-			// Second identical call (counter = 1)
-			const result2 = detector.check(createToolUse("repeat", "repeat-tool"))
-			expect(result2.allowExecution).toBe(true)
-
-			// Third identical call (counter = 2)
-			const result3 = detector.check(createToolUse("repeat", "repeat-tool"))
-			expect(result3.allowExecution).toBe(true)
-
-			// Fourth identical call (counter = 3) reaches limit
-			const result4 = detector.check(createToolUse("repeat", "repeat-tool"))
-			expect(result4.allowExecution).toBe(false)
-		})
+	// 以前は結果を見ずに止めていた。ファイルが外で変わって結果が違えば、読み直しは正当である。
+	it("結果が違えば、同じ呼び出しでも数えない", () => {
+		const detector = new ToolRepetitionDetector()
+		const tool = call("execute_command", { command: "npm test" })
+		expect([1, 2, 3, 4].map((i) => detector.record(tool, `run ${i}`).level)).toEqual([
+			"none",
+			"none",
+			"none",
+			"none",
+		])
 	})
 
-	// ===== Repetition Reaches Limit tests =====
-	describe("repetition reaches limit", () => {
-		it("should block execution when repetition reaches the limit", () => {
-			const detector = new ToolRepetitionDetector(3)
+	it("引数が違えば数えない。引数のキーの順は問わない", () => {
+		const detector = new ToolRepetitionDetector()
+		detector.record(call("read_file", { path: "a.js" }), "r")
+		detector.record(call("read_file", { path: "b.js" }), "r")
+		expect(detector.record(call("read_file", { path: "a.js" }), "r").count).toBe(2)
 
-			// First call (counter = 0)
-			detector.check(createToolUse("repeat", "repeat-tool"))
-
-			// Second identical call (counter = 1)
-			detector.check(createToolUse("repeat", "repeat-tool"))
-
-			// Third identical call (counter = 2)
-			detector.check(createToolUse("repeat", "repeat-tool"))
-
-			// Fourth identical call (counter = 3) - should reach limit
-			const result = detector.check(createToolUse("repeat", "repeat-tool"))
-
-			expect(result.allowExecution).toBe(false)
-			expect(result.askUser).toBeDefined()
-			expect(result.askUser?.messageKey).toBe("mistake_limit_reached")
-			expect(result.askUser?.messageDetail).toContain("repeat-tool")
-		})
-
-		it("should reset internal state after limit is reached", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// Reach the limit
-			detector.check(createToolUse("repeat", "repeat-tool"))
-			detector.check(createToolUse("repeat", "repeat-tool"))
-			const limitResult = detector.check(createToolUse("repeat", "repeat-tool")) // This reaches limit
-			expect(limitResult.allowExecution).toBe(false)
-
-			// Use a new tool call - should be allowed since state was reset
-			const result = detector.check(createToolUse("new", "new-tool"))
-			expect(result.allowExecution).toBe(true)
-		})
+		const ordered = new ToolRepetitionDetector()
+		ordered.record(call("search_files", { path: "src", regex: "x" }), "r")
+		expect(ordered.record(call("search_files", { regex: "x", path: "src" }), "r").count).toBe(2)
 	})
 
-	// ===== Repetition After Limit (Post-Reset) tests =====
-	describe("repetition after limit", () => {
-		it("should allow execution of previously problematic tool after reset", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// Reach the limit with a specific tool
-			detector.check(createToolUse("problem", "problem-tool"))
-			detector.check(createToolUse("problem", "problem-tool"))
-			const limitResult = detector.check(createToolUse("problem", "problem-tool")) // This reaches limit
-			expect(limitResult.allowExecution).toBe(false)
-
-			// The same tool that previously caused problems should now be allowed
-			const result = detector.check(createToolUse("problem", "problem-tool"))
-			expect(result.allowExecution).toBe(true)
-		})
-
-		it("should require reaching the limit again after reset", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// Reach the limit
-			detector.check(createToolUse("repeat", "repeat-tool"))
-			detector.check(createToolUse("repeat", "repeat-tool"))
-			const limitResult = detector.check(createToolUse("repeat", "repeat-tool")) // This reaches limit
-			expect(limitResult.allowExecution).toBe(false)
-
-			// First call after reset
-			detector.check(createToolUse("repeat", "repeat-tool"))
-
-			// Second call after reset
-			detector.check(createToolUse("repeat", "repeat-tool"))
-
-			// Third identical call (counter = 2) should reach limit again
-			const result = detector.check(createToolUse("repeat", "repeat-tool"))
-			expect(result.allowExecution).toBe(false)
-			expect(result.askUser).toBeDefined()
-		})
+	it("nativeArgs も引数として比べる（空なら比べない）", () => {
+		const detector = new ToolRepetitionDetector()
+		detector.record(call("read_file", {}, { path: "a.js" }), "r")
+		expect(detector.record(call("read_file", {}, { path: "b.js" }), "r").count).toBe(1)
+		expect(detector.record(call("read_file", {}, {}), "r").count).toBe(1)
+		expect(detector.record(call("read_file", {}), "r").count).toBe(2)
 	})
 
-	// ===== Tool Name Interpolation tests =====
-	describe("tool name interpolation", () => {
-		it("should include tool name in the error message", () => {
-			const detector = new ToolRepetitionDetector(2)
-			const toolName = "special-tool-name"
-
-			// Reach the limit
-			detector.check(createToolUse("test", toolName))
-			detector.check(createToolUse("test", toolName))
-			const result = detector.check(createToolUse("test", toolName))
-
-			expect(result.allowExecution).toBe(false)
-			expect(result.askUser?.messageDetail).toContain(toolName)
-		})
+	// 連続でなくてもよい。A・B・A・B と交互に回るループも捕まえる。
+	it("交互に回る繰り返しも数える", () => {
+		const detector = new ToolRepetitionDetector()
+		const a = call("read_file", { path: "a.js" })
+		const b = call("execute_command", { command: "npm test" })
+		const seen = [a, b, a, b, a, b].map((tool) => detector.record(tool, "same").level)
+		expect(seen).toEqual(["none", "none", "none", "none", "nudge", "nudge"])
 	})
 
-	// ===== Edge Cases =====
-	describe("edge cases", () => {
-		it("should handle empty tool call", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// Create an empty tool call - a tool with no parameters
-			// Use the empty tool directly in the check calls
-			detector.check(createToolUse("empty-tool", "empty-tool"))
-			detector.check(createToolUse("empty-tool", "empty-tool"))
-			const result = detector.check(createToolUse("empty-tool", "empty-tool"))
-
-			expect(result.allowExecution).toBe(false)
-			expect(result.askUser).toBeDefined()
-		})
-
-		it("should handle different tool names with identical serialized JSON", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// First, call with tool-name-1 to set up the counter
-			const toolUse1 = createToolUse("tool-name-1", "tool-name-1", { param: "value" })
-			detector.check(toolUse1)
-
-			// Create a tool that will serialize to the same JSON as toolUse1
-			// We need to mock the serializeToolUse method to return the same value
-			const toolUse2 = createToolUse("tool-name-2", "tool-name-2", { param: "value" })
-
-			// Override the private method to force identical serialization
-			const originalSerialize = (detector as any).serializeToolUse
-			;(detector as any).serializeToolUse = (tool: ToolUse) => {
-				// Use string comparison for the name since it's technically an enum
-				if (String(tool.name) === "tool-name-2") {
-					return originalSerialize.call(detector, toolUse1) // Return the same JSON as toolUse1
-				}
-				return originalSerialize.call(detector, tool)
-			}
-
-			// Second call - this should be considered identical due to our mock
-			const result2 = detector.check(toolUse2)
-			expect(result2.allowExecution).toBe(true) // Still allowed (counter = 1)
-
-			// Third call - should be blocked (limit is 2)
-			const result3 = detector.check(toolUse2)
-
-			// Restore the original method
-			;(detector as any).serializeToolUse = originalSerialize
-
-			// Since we're directly manipulating the internal state for testing,
-			// we expect it to consider this a repetition
-			expect(result3.allowExecution).toBe(false)
-			expect(result3.askUser).toBeDefined()
-		})
-
-		it("should treat tools with same parameters in different order as identical", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// First call with parameters in one order
-			const toolUse1 = createToolUse("same-tool", "same-tool", { a: "1", b: "2", c: "3" })
-			detector.check(toolUse1)
-
-			// Second call with same parameters but in different order
-			const toolUse2 = createToolUse("same-tool", "same-tool", { c: "3", a: "1", b: "2" })
-			detector.check(toolUse2)
-
-			// Third call - should be blocked (limit is 2)
-			const toolUse3 = createToolUse("same-tool", "same-tool", { b: "2", c: "3", a: "1" })
-			const result = detector.check(toolUse3)
-
-			// Since parameters are sorted alphabetically in the serialized JSON,
-			// these should be considered identical
-			expect(result.allowExecution).toBe(false)
-			expect(result.askUser).toBeDefined()
-		})
+	it("ファイルを書き換えたら、それまでの回数は今の状態に当てはまらない", () => {
+		const detector = new ToolRepetitionDetector()
+		const test = call("execute_command", { command: "npm test" })
+		levels(detector, 2, test, "fail")
+		detector.noteFileState("src/a.js", "v2")
+		expect(detector.record(test, "fail").count).toBe(1)
 	})
 
-	// ===== Explicit Nth Call Blocking tests =====
-	describe("explicit Nth call blocking behavior", () => {
-		it("should allow the 1st call but block on the 2nd call for limit 1", () => {
-			const detector = new ToolRepetitionDetector(1)
-
-			// First call (counter = 0) should be allowed
-			const result1 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result1.allowExecution).toBe(true)
-			expect(result1.askUser).toBeUndefined()
-
-			// Second identical call (counter = 1) should be blocked
-			const result2 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result2.allowExecution).toBe(false)
-			expect(result2.askUser).toBeDefined()
-		})
-
-		it("should allow first 2 calls but block on the 3rd call for limit 2", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// First call (counter = 0)
-			const result1 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result1.allowExecution).toBe(true)
-
-			// Second identical call (counter = 1)
-			const result2 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result2.allowExecution).toBe(true)
-
-			// Third identical call (counter = 2) should be blocked
-			const result3 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result3.allowExecution).toBe(false)
-			expect(result3.askUser).toBeDefined()
-		})
-
-		it("should allow first 3 calls but block on the 4th call for limit 3 (default)", () => {
-			const detector = new ToolRepetitionDetector(3)
-
-			// First call (counter = 0)
-			const result1 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result1.allowExecution).toBe(true)
-
-			// Second identical call (counter = 1)
-			const result2 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result2.allowExecution).toBe(true)
-
-			// Third identical call (counter = 2)
-			const result3 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result3.allowExecution).toBe(true)
-
-			// Fourth identical call (counter = 3) should be blocked
-			const result4 = detector.check(createToolUse("tool", "tool-name"))
-			expect(result4.allowExecution).toBe(false)
-			expect(result4.askUser).toBeDefined()
-		})
-
-		it("should never block when limit is 0 (unlimited)", () => {
-			const detector = new ToolRepetitionDetector(0)
-
-			// Try many identical calls
-			for (let i = 0; i < 10; i++) {
-				const result = detector.check(createToolUse("tool", "tool-name"))
-				expect(result.allowExecution).toBe(true)
-				expect(result.askUser).toBeUndefined()
-			}
-		})
-
-		it("should handle different limits correctly", () => {
-			// Test with limit of 5
-			const detector5 = new ToolRepetitionDetector(5)
-			const tool = createToolUse("tool", "tool-name")
-
-			// First 5 calls should be allowed
-			for (let i = 0; i < 5; i++) {
-				const result = detector5.check(tool)
-				expect(result.allowExecution).toBe(true)
-				expect(result.askUser).toBeUndefined()
-			}
-
-			// 6th call should be blocked
-			const result6 = detector5.check(tool)
-			expect(result6.allowExecution).toBe(false)
-			expect(result6.askUser).toBeDefined()
-			expect(result6.askUser?.messageKey).toBe("mistake_limit_reached")
-		})
-
-		it("should reset counter after blocking and allow new attempts", () => {
-			const detector = new ToolRepetitionDetector(2)
-			const tool = createToolUse("tool", "tool-name")
-
-			// First call allowed
-			expect(detector.check(tool).allowExecution).toBe(true)
-
-			// Second call allowed
-			expect(detector.check(tool).allowExecution).toBe(true)
-
-			// Third call should block (limit is 2)
-			const blocked = detector.check(tool)
-			expect(blocked.allowExecution).toBe(false)
-
-			// After blocking, counter should reset and allow new attempts
-			expect(detector.check(tool).allowExecution).toBe(true)
-		})
-
-		it("should handle negative limits as 0 (unlimited)", () => {
-			const detector = new ToolRepetitionDetector(-1)
-
-			// Should behave like unlimited
-			for (let i = 0; i < 5; i++) {
-				const result = detector.check(createToolUse("tool", "tool-name"))
-				expect(result.allowExecution).toBe(true)
-				expect(result.askUser).toBeUndefined()
-			}
-		})
+	// 書き換えて元に戻すのは、状態も元に戻る。前進ではない。
+	it("ファイルを元の中身に戻したら、前の回数に続けて数える", () => {
+		const detector = new ToolRepetitionDetector()
+		const test = call("execute_command", { command: "npm test" })
+		detector.noteFileState("src/a.js", "v1")
+		levels(detector, 2, test, "fail")
+		detector.noteFileState("src/a.js", "v2")
+		detector.record(test, "fail")
+		detector.noteFileState("src/a.js", "v1")
+		expect(detector.record(test, "fail").count).toBe(3)
 	})
 
-	// ===== Native Protocol (nativeArgs) tests =====
-	describe("native protocol with nativeArgs", () => {
-		it("should differentiate read_file calls with different files in nativeArgs", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// Create read_file tool use with nativeArgs (like native protocol does)
-			const readFile1: ToolUse = {
-				type: "tool_use",
-				name: "read_file" as ToolName,
-				params: {}, // Empty for native protocol
-				partial: false,
-				nativeArgs: {
-					path: "file1.ts",
-				},
-			}
-
-			const readFile2: ToolUse = {
-				type: "tool_use",
-				name: "read_file" as ToolName,
-				params: {}, // Empty for native protocol
-				partial: false,
-				nativeArgs: {
-					path: "file2.ts",
-				},
-			}
-
-			// First call with file1
-			expect(detector.check(readFile1).allowExecution).toBe(true)
-
-			// Second call with file2 - should be treated as different
-			expect(detector.check(readFile2).allowExecution).toBe(true)
-
-			// Third call with file1 again - should reset counter
-			expect(detector.check(readFile1).allowExecution).toBe(true)
-		})
-
-		it("should detect repetition when same files are read multiple times with nativeArgs", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			// Create identical read_file tool uses
-			const readFile: ToolUse = {
-				type: "tool_use",
-				name: "read_file" as ToolName,
-				params: {}, // Empty for native protocol
-				partial: false,
-				nativeArgs: {
-					path: "same-file.ts",
-				},
-			}
-
-			// First call allowed
-			expect(detector.check(readFile).allowExecution).toBe(true)
-
-			// Second call allowed
-			expect(detector.check(readFile).allowExecution).toBe(true)
-
-			// Third identical call should be blocked (limit is 2)
-			const result = detector.check(readFile)
-			expect(result.allowExecution).toBe(false)
-			expect(result.askUser).toBeDefined()
-		})
-
-		it("should treat different slice offsets as distinct read_file calls", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			const readFile1: ToolUse = {
-				type: "tool_use",
-				name: "read_file" as ToolName,
-				params: {},
-				partial: false,
-				nativeArgs: {
-					path: "a.ts",
-					offset: 1,
-					limit: 2000,
-				},
-			}
-
-			const readFile2: ToolUse = {
-				type: "tool_use",
-				name: "read_file" as ToolName,
-				params: {},
-				partial: false,
-				nativeArgs: {
-					path: "a.ts",
-					offset: 2001,
-					limit: 2000,
-				},
-			}
-
-			// Different offsets should be treated as different calls
-			expect(detector.check(readFile1).allowExecution).toBe(true)
-			expect(detector.check(readFile2).allowExecution).toBe(true)
-		})
-
-		it("should handle tools with both params and nativeArgs", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			const tool1: ToolUse = {
-				type: "tool_use",
-				name: "execute_command" as ToolName,
-				params: { command: "ls" },
-				partial: false,
-				nativeArgs: {
-					command: "ls",
-					cwd: "/home/user",
-				},
-			}
-
-			const tool2: ToolUse = {
-				type: "tool_use",
-				name: "execute_command" as ToolName,
-				params: { command: "ls" },
-				partial: false,
-				nativeArgs: {
-					command: "ls",
-					cwd: "/home/admin",
-				},
-			}
-
-			// Different cwd in nativeArgs should make these different
-			expect(detector.check(tool1).allowExecution).toBe(true)
-			expect(detector.check(tool2).allowExecution).toBe(true)
-		})
-
-		it("should handle tools with only params (no nativeArgs)", () => {
-			const detector = new ToolRepetitionDetector(2)
-
-			const legacyTool = createToolUse("read_file", "read_file", { path: "test.txt" })
-
-			// Should work the same as before
-			expect(detector.check(legacyTool).allowExecution).toBe(true)
-			expect(detector.check(legacyTool).allowExecution).toBe(true)
-
-			const result = detector.check(legacyTool)
-			expect(result.allowExecution).toBe(false)
-			expect(result.askUser).toBeDefined()
-		})
+	it("ファイルの状態は、記録した順に依らない", () => {
+		const one = new ToolRepetitionDetector()
+		one.noteFileState("a", "1")
+		one.noteFileState("b", "2")
+		const two = new ToolRepetitionDetector()
+		two.noteFileState("b", "2")
+		two.noteFileState("a", "1")
+		const tool = call("execute_command", { command: "npm test" })
+		levels(one, 2, tool)
+		levels(two, 2, tool)
+		expect(one.record(tool, "r").count).toBe(two.record(tool, "r").count)
 	})
 
-	describe("reset", () => {
-		it("上限の直前で戻すと、次の同じ呼び出しから数え直す", () => {
-			const detector = new ToolRepetitionDetector(3)
-			const tool = createToolUse("execute_command", "execute_command", { command: "npm test" })
+	it("消したファイルは、空の中身とは別の状態として扱う", () => {
+		const detector = new ToolRepetitionDetector()
+		const tool = call("execute_command", { command: "ls" })
+		detector.noteFileState("a", "")
+		detector.record(tool, "r")
+		detector.noteFileState("a", undefined)
+		expect(detector.record(tool, "r").count).toBe(1)
+	})
 
-			// 3 回目まで通る。戻さなければ、次の 4 回目で止まる
-			for (let i = 0; i < 3; i++) {
-				expect(detector.check(tool).allowExecution).toBe(true)
-			}
+	it("書き換えたファイルを、パスの順で返す", () => {
+		const detector = new ToolRepetitionDetector()
+		expect(detector.changedFiles()).toEqual([])
+		detector.noteFileState("src/b.js", "x")
+		detector.noteFileState("src/a.js", undefined)
+		expect(detector.changedFiles()).toEqual(["src/a.js", "src/b.js"])
+	})
 
-			detector.reset()
+	// 4k の実機で、必須の引数を欠いた質問が、利用者に届く前に同じエラーを返し続けた。
+	// 利用者が答えたら reset で数え直すので、道具の種類で外す必要は無い。
+	it("質問の道具も、同じ結果が続けば数える", () => {
+		expect(
+			levels(new ToolRepetitionDetector(), 3, call("ask_followup_question", { question: "x" }), "error"),
+		).toEqual(["none", "none", "nudge"])
+	})
 
-			// 戻した後は、また 3 回通って 4 回目で止まる
-			for (let i = 0; i < 3; i++) {
-				expect(detector.check(tool).allowExecution).toBe(true)
-			}
-			expect(detector.check(tool).allowExecution).toBe(false)
-		})
+	it("連続ミスの上限が 0 以下（上限なし）なら止めず、立て直しまでにする", () => {
+		expect(levels(new ToolRepetitionDetector(0), 8).slice(4)).toEqual(["replan", "replan", "replan", "replan"])
+		expect(levels(new ToolRepetitionDetector(-1), 8).at(-1)).toBe("replan")
+	})
+
+	it("reset で回数を 0 に戻す。ファイルの状態は残す", () => {
+		const detector = new ToolRepetitionDetector()
+		detector.noteFileState("a", "1")
+		levels(detector, 6)
+		detector.reset()
+		expect(detector.record(call("read_file", { path: "a.js" }), "r").count).toBe(1)
+		expect(detector.changedFiles()).toEqual(["a"])
 	})
 })

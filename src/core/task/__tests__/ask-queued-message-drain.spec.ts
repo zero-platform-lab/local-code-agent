@@ -125,9 +125,9 @@ describe("Task.ask の応答と繰り返しの判定", () => {
 		;(task as any).emit = vi.fn()
 		;(task as any).providerRef = { deref: () => undefined }
 
-		// 同じ呼び出しを 3 回通す。次の 4 回目が上限に当たる
-		for (let i = 0; i < 3; i++) {
-			expect(task.toolRepetitionDetector.check(tool).allowExecution).toBe(true)
+		// 同じ呼び出しが同じ結果を 6 回返したことにする。次の 7 回目が止める段階に当たる
+		for (let i = 0; i < 6; i++) {
+			expect(task.toolRepetitionDetector.record(tool, "same").level).not.toBe("stop")
 		}
 		return task
 	}
@@ -140,7 +140,7 @@ describe("Task.ask の応答と繰り返しの判定", () => {
 		const result = await askPromise
 
 		expect(result.response).toBe("yesButtonClicked")
-		expect(task.toolRepetitionDetector.check(tool).allowExecution).toBe(true)
+		expect(task.toolRepetitionDetector.record(tool, "same").level).toBe("none")
 	})
 
 	it("自動拒否（denyAsk）で終わったら回数を残し、次の同じ呼び出しを止める", async () => {
@@ -151,7 +151,7 @@ describe("Task.ask の応答と繰り返しの判定", () => {
 		const result = await askPromise
 
 		expect(result.response).toBe("noButtonClicked")
-		expect(task.toolRepetitionDetector.check(tool).allowExecution).toBe(false)
+		expect(task.toolRepetitionDetector.record(tool, "same").level).toBe("stop")
 	})
 
 	// 自動の拒否は、理由を ask の戻り値で返す。presentToolUse がそれを画面とモデルへ伝える。
@@ -166,7 +166,7 @@ describe("Task.ask の応答と繰り返しの判定", () => {
 
 		expect(result).toMatchObject({ response: "noButtonClicked", autoDenyReason: reason })
 		// 自動の拒否も人の応答ではないので、回数を残す（denyAsk と同じ）。
-		expect(task.toolRepetitionDetector.check(tool).allowExecution).toBe(false)
+		expect(task.toolRepetitionDetector.record(tool, "same").level).toBe("stop")
 
 		const next = task.ask("tool", "run npm test?", false)
 		setTimeout(() => task.handleUserAskResponse("noButtonClicked"), 0)
@@ -180,6 +180,6 @@ describe("Task.ask の応答と繰り返しの判定", () => {
 		setTimeout(() => task.handleUserAskResponse("noButtonClicked"), 0)
 		await askPromise
 
-		expect(task.toolRepetitionDetector.check(tool).allowExecution).toBe(true)
+		expect(task.toolRepetitionDetector.record(tool, "same").level).toBe("none")
 	})
 })

@@ -69,9 +69,11 @@
 | API の失敗・連続ミス・リクエスト数と費用の上限 | 続行を選ぶ                                                             |
 | タスクの完了・再開                             | 利用者を待つ（止める操作ではないため）                                 |
 
-拒否は、ツールの結果として LLM へ返る。LLM は別の方法を選んで続ける。同一の呼び出しの
-繰り返しの判定（`ToolRepetitionDetector`）も行わない。**止める手段は、利用者の停止の操作だけ
-である。**
+拒否は、ツールの結果として LLM へ返る。LLM は別の方法を選んで続ける。**止める手段は、
+利用者の停止の操作と、進んでいない繰り返しの判定だけである。** 繰り返しは、ファイルが
+変わらないまま同じ呼び出しが同じ結果を返した回数で数え、3 回目と 5 回目で立て直しを促し、
+7 回目で理由を表示してタスクを終える（[agent-loop.md](agent-loop.md)）。止めないと、利用者の
+いない間に同じ所を回り続けるためである。
 
 LLM へは、利用者が答えないことと、質問が自動で答えられることを、システムプロンプトの
 自律モードの節で伝える。
@@ -157,23 +159,24 @@ LLM に伝える。拒否の一覧は前方一致なので、別の書き方で�
   前方一致なので、別の書き方で同じ操作ができる（`python -c` でのファイルの削除、`find` の
   `-delete` など）。秘密鍵の読み取りや、外部への送信も止められない。`autopilot` は、壊れても
   困らない環境（コンテナや専用のマシン）で使う。
-- **`autopilot` は、失敗し続けても止まらない。** 連続ミスと繰り返しの判定、リクエスト数と
-  費用の上限を判定しないため、同じ失敗を繰り返す間もリクエストと費用がかかり続ける。
+- **`autopilot` は、失敗し続けても止まらない。** 連続ミス、リクエスト数と費用の上限を判定
+  しないため、同じ失敗を繰り返す間もリクエストと費用がかかり続ける。止めるのは、同じ呼び出しが
+  同じ結果を返し続けるときだけである。結果が毎回少しずつ違うループは止まらない。
 - **`autopilot` の判定で、人に聞く（ask）を返さない。** 返すと、利用者のいない状態で
   タスクが止まる。例外は、止める操作ではない完了と再開だけである。
 
 ## 確かめ方
 
-| 何を                                     | どこで                                                        |
-| ---------------------------------------- | ------------------------------------------------------------- |
-| 5 つのモードの設定値                     | `packages/types/src/__tests__/autonomy.spec.ts`               |
-| `autopilot` の判定                       | `src/core/auto-approval/__tests__/index.spec.ts`              |
-| `autopilot` で繰り返しを判定しないこと   | `src/core/assistant-message/__tests__/presentToolUse.spec.ts` |
-| 切り替えで一覧が変わらないこと           | `src/core/auto-approval/__tests__/autonomyAutoSafety.spec.ts` |
-| 長いほうを採る一致                       | `src/core/auto-approval/__tests__/commands.spec.ts`           |
-| 連結したコマンドの判定                   | 同上                                                          |
-| 変数展開の検出                           | 同上                                                          |
-| プロンプトの文面が設定値から作られること | `src/core/prompts/sections/__tests__/autonomy.spec.ts`        |
+| 何を                                       | どこで                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| 5 つのモードの設定値                       | `packages/types/src/__tests__/autonomy.spec.ts`                     |
+| `autopilot` の判定                         | `src/core/auto-approval/__tests__/index.spec.ts`                    |
+| `autopilot` で繰り返しでタスクを終えること | `src/core/assistant-message/__tests__/recordToolRepetition.spec.ts` |
+| 切り替えで一覧が変わらないこと             | `src/core/auto-approval/__tests__/autonomyAutoSafety.spec.ts`       |
+| 長いほうを採る一致                         | `src/core/auto-approval/__tests__/commands.spec.ts`                 |
+| 連結したコマンドの判定                     | 同上                                                                |
+| 変数展開の検出                             | 同上                                                                |
+| プロンプトの文面が設定値から作られること   | `src/core/prompts/sections/__tests__/autonomy.spec.ts`              |
 
 ## できていないこと
 

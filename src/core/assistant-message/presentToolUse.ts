@@ -15,6 +15,7 @@ import type { PresentAssistantMessageCline } from "./presentAssistantMessageHost
 import { isValidToolName, validateToolUse } from "../tools/validateToolUse"
 
 import { describeToolUse } from "./describeToolUse"
+import { recordToolRepetition } from "./recordToolRepetition"
 import { toolDispatch } from "./toolDispatch"
 
 import { formatResponse } from "../prompts/responses"
@@ -24,8 +25,8 @@ import { sanitizeToolUseId } from "../../utils/tool-id"
  * ネイティブ・ツール呼び出し（tool_use ブロック）の提示・検証・実行。
  *
  * presentAssistantMessage の巨大 switch から `case "tool_use"` の本体を切り出したもの。
- * id 検証 → 拒否済みの後始末 → nativeArgs 検証 → tool 検証 → 繰り返し検出 →
- * toolDispatch で実ツールへ委譲、という一連の実行経路。case 内早期 break は return に対応。
+ * id 検証 → 拒否済みの後始末 → nativeArgs 検証 → tool 検証 →
+ * toolDispatch で実ツールへ委譲 → 結果を見て繰り返しを数える、という一連の実行経路。case 内早期 break は return に対応。
  */
 export async function presentToolUse(cline: PresentAssistantMessageCline, block: ToolUse): Promise<void> {
 	// Native tool calling is the only supported tool calling mechanism.
@@ -57,6 +58,19 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 	const { mode, experiments: stateExperiments, disabledTools, autonomyMode } = state ?? {}
 
 	const toolDescription = (): string => describeToolUse(block)
+
+	/**
+	 * モデルに返した結果で、進んでいない繰り返しを数える（FR-LOOP-10）。
+	 * 実行した結果だけでなく、引数の欠け・検証の失敗・未知の道具のように実行の前に返した
+	 * エラーも数える。同じ呼び出しが毎回同じエラーを返すのも、進んでいない繰り返しである。
+	 */
+	const countRepetition = async (result: string, writesFiles = false) => {
+		if (block.partial || cline.abort) return
+		await recordToolRepetition(cline, block, toolCallId, result, {
+			writesFiles,
+			autopilot: isAutopilotMode(autonomyMode),
+		})
+	}
 
 	if (cline.stream.didRejectTool) {
 		// Ignore any tool content after user has rejected tool once.
@@ -101,16 +115,21 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 
 			// Push tool_result directly without setting didAlreadyUseTool so streaming can
 			// continue gracefully.
+			const errorContent = formatResponse.toolError(errorMessage)
 			cline.pushToolResultToUserContent({
 				type: "tool_result",
 				tool_use_id: sanitizeToolUseId(toolCallId),
-				content: formatResponse.toolError(errorMessage),
+				content: errorContent,
 				is_error: true,
 			})
+			await countRepetition(errorContent)
 
 			return
 		}
 	}
+
+	// 道具が返した結果（承認時の利用者の言葉を足す前）。繰り返しの判定に使う。
+	let recordedResult: string | undefined
 
 	// Store approval feedback to merge into tool result (GitHub #10465)
 	let approvalFeedback: { text: string; images?: string[] } | undefined
@@ -133,6 +152,8 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 			resultContent =
 				textBlocks.map((item) => (item as TextBlockParam).text).join("\n") || "(tool did not return anything)"
 		}
+
+		recordedResult = resultContent
 
 		// Merge approval feedback into tool result (GitHub #10465)
 		if (approvalFeedback) {
@@ -271,46 +292,8 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 				content: errorContent,
 				is_error: true,
 			})
+			await countRepetition(errorContent)
 
-			return
-		}
-	}
-
-	// Check for identical consecutive tool calls.
-	// Autopilot は繰り返しでも止めない。止めるのは利用者の停止ボタンだけである。
-	if (!block.partial && !isAutopilotMode(autonomyMode)) {
-		// Use the detector to check for repetition, passing the ToolUse
-		// block directly.
-		const repetitionCheck = cline.toolRepetitionDetector.check(block)
-
-		// If execution is not allowed, notify user and break.
-		if (!repetitionCheck.allowExecution && repetitionCheck.askUser) {
-			// Handle repetition similar to mistake_limit_reached pattern.
-			const { response, text, images } = await cline.ask(
-				repetitionCheck.askUser.messageKey as ClineAsk,
-				repetitionCheck.askUser.messageDetail.replace("{toolName}", block.name),
-			)
-
-			if (response === "messageResponse") {
-				// Add user feedback to userContent.
-				cline.stream.userMessageContent.push(
-					{
-						type: "text" as const,
-						text: `Tool repetition limit reached. User feedback: ${text}`,
-					},
-					...formatResponse.imageBlocks(images),
-				)
-
-				// Add user feedback to chat.
-				await cline.say("user_feedback", text, images)
-			}
-
-			// Return tool result message about the repetition
-			pushToolResult(
-				formatResponse.toolError(
-					`Tool call repetition limit reached for ${block.name}. Please try a different approach.`,
-				),
-			)
 			return
 		}
 	}
@@ -328,6 +311,11 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 			pushToolResult,
 			...dispatchEntry.extraCallbacks?.({ block, askFinishSubTaskApproval, toolDescription }),
 		})
+
+		// 道具が結果を置いた後に数える。
+		if (recordedResult !== undefined) {
+			await countRepetition(recordedResult, dispatchEntry.savesCheckpoint === true)
+		}
 	} else if (!block.partial) {
 		// Unknown/invalid tool name, or a custom tool we don't route.
 		// Native tool calling requires a tool_result for EVERY tool_use, so we must answer.
@@ -340,12 +328,14 @@ export async function presentToolUse(cline: PresentAssistantMessageCline, block:
 		await cline.say("error", t("tools:unknownToolError", { toolName: block.name }))
 		// Push tool_result directly WITHOUT setting didAlreadyUseTool
 		// This prevents the stream from being interrupted with "Response interrupted by tool use result"
+		const errorContent = formatResponse.toolError(errorMessage)
 		cline.pushToolResultToUserContent({
 			type: "tool_result",
 			tool_use_id: sanitizeToolUseId(toolCallId),
-			content: formatResponse.toolError(errorMessage),
+			content: errorContent,
 			is_error: true,
 		})
+		await countRepetition(errorContent)
 	}
 }
 

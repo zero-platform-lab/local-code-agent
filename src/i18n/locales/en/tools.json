@@ -8,6 +8,7 @@
 		"indentationAt": "(indentation mode at line {{line}})"
 	},
 	"toolRepetitionLimitReached": "Agent appears to be stuck in a loop, attempting the same action ({{toolName}}) repeatedly. This might indicate a problem with its current strategy. Consider rephrasing the task, providing more specific instructions, or guiding it towards a different approach.",
+	"toolRepetitionStopped": "Stopped the task: the agent made the same call ({{toolName}}) {{count}} times with the same result while the files were unchanged, and did not change its approach after being told. Autopilot ends the task instead of looping. Review the conversation, then give more specific instructions in a new task.",
 	"unknownToolError": "Agent tried to use an unknown tool: \"{{toolName}}\". Retrying...",
 	"codebaseSearch": {
 		"approval": "Searching for '{{query}}' in codebase..."

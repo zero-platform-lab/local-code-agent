@@ -173,6 +173,11 @@ suite("Loop probe", function () {
 			const messages = () => [...byTs.values()].sort((a, b) => a.ts - b.ts)
 			const requests = () => messages().filter((m) => m.say === "api_req_started").length
 			const completed = () => messages().some((m) => m.say === "completion_result" && !m.partial)
+			// 進んでいない繰り返しの知らせ（FR-LOOP-10）。段階ごとに数え、止める段階が出たら作業は終わっている。
+			const repetition = (level: string) =>
+				messages().filter((m) => m.say === "tool_repetition" && (m.text ?? "").includes(`"level":"${level}"`))
+					.length
+			const stopped = () => repetition("stop") > 0
 
 			// 作業中の入力（LOOP_PROBE_INPUT_AT 回目の要求が始まったら、入力欄から送るのと同じ経路で送る）。
 			// 目印がモデルに届くまでに何回要求が進んだかは、中継の記録で数える。
@@ -191,11 +196,11 @@ suite("Loop probe", function () {
 				console.log(`[loop-probe] run=${run} input sent at request=${requests()}`)
 			}
 
-			const outcome = await waitFor(() => completed() || requests() >= maxRequests, {
+			const outcome = await waitFor(() => completed() || stopped() || requests() >= maxRequests, {
 				timeout: 40 * 60_000,
 				interval: 2_000,
 			}).then(
-				() => (completed() ? "completed" : "request-cap"),
+				() => (completed() ? "completed" : stopped() ? "repetition-stop" : "request-cap"),
 				() => "timeout",
 			)
 
@@ -241,7 +246,8 @@ suite("Loop probe", function () {
 
 			console.log(
 				`[loop-probe] run=${run} effort=${effort ?? "off"} outcome=${outcome} requests=${requests()} ` +
-					`seconds=${Math.round((Date.now() - started) / 1000)} errors=${errors} fixed=${fixed} obeyed=${obeyed}`,
+					`seconds=${Math.round((Date.now() - started) / 1000)} errors=${errors} fixed=${fixed} obeyed=${obeyed} ` +
+					`nudge=${repetition("nudge")} replan=${repetition("replan")} stop=${repetition("stop")}`,
 			)
 			console.log(`[loop-probe] run=${run} tools=${JSON.stringify(tools)}`)
 

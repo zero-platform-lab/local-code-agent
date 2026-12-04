@@ -48,6 +48,16 @@ export function isAssistantTurn(item: AgentMessage | undefined): boolean {
 }
 
 /**
+ * 記録の末尾にある作者の番を丸ごと外す（item 列では本文と道具の結果に割れている）。
+ * 同じ番を入れ直して送り直す前に使う。外さずに足すと、作者の番が 2 つ続く。
+ */
+export function removeTrailingUserTurn(history: AgentMessage[]): void {
+	while (history.length > 0 && isUserTurn(history[history.length - 1])) {
+		history.pop()
+	}
+}
+
+/**
  * item の本文をプレーンテキストに落とす。トークン概算・文字列マッチ・
  * サマリ検出などに使う。画像はマーカーに落とす。
  */

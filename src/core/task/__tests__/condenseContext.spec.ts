@@ -44,7 +44,6 @@ function makeDeps() {
 			order.push("overwrite")
 		}),
 		say: vi.fn(async (..._args: unknown[]) => {}),
-		processQueuedMessages: vi.fn(),
 		host: {
 			api,
 			apiConfiguration: {},
@@ -101,10 +100,9 @@ describe("condenseContext", () => {
 			prevContextTokens: 5000,
 			condenseId: "c1",
 		})
-		expect(raw.processQueuedMessages).toHaveBeenCalledTimes(1)
 	})
 
-	it("エラー時は履歴を差し替えず、キュー処理もしない", async () => {
+	it("エラー時は履歴を差し替えない", async () => {
 		mockedSummarize.mockResolvedValue({ messages: history, error: "失敗", cost: 0 } as never)
 		const { deps, raw } = makeDeps()
 		mockedSummarize.mockResolvedValue({ messages: history, error: "失敗", cost: 0 } as never)
@@ -112,7 +110,6 @@ describe("condenseContext", () => {
 		await condenseContext(deps)
 
 		expect(raw.overwriteApiConversationHistory).not.toHaveBeenCalled()
-		expect(raw.processQueuedMessages).not.toHaveBeenCalled()
 		expect(raw.say.mock.calls[0][0]).toBe("condense_context_error")
 		expect(raw.say.mock.calls[0][1]).toBe("失敗")
 	})

@@ -19,6 +19,16 @@ describe("mergeConsecutiveApiMessages", () => {
 		expect(asMsg(merged[1]).role).toBe("assistant")
 	})
 
+	it("作業中の入力は前後の発言とまとめない", () => {
+		const merged = mergeConsecutiveApiMessages([
+			{ type: "message", role: "user", content: "env", ts: 1 },
+			{ type: "message", role: "user", content: "do X", ts: 2, isUserInterjection: true },
+			{ type: "message", role: "user", content: "after", ts: 3 },
+		])
+
+		expect(merged.map((m) => asMsg(m).content)).toEqual(["env", "do X", "after"])
+	})
+
 	it("merges regular user message into a summary (API shaping only)", () => {
 		const merged = mergeConsecutiveApiMessages([
 			{

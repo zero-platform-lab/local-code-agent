@@ -13,27 +13,17 @@ describe("drainQueuedMessageForAsk", () => {
 	it("queue が空なら何もしない", () => {
 		const host = makeHost(undefined)
 
-		drainQueuedMessageForAsk(host as never, "followup")
+		drainQueuedMessageForAsk(host as never)
 
 		expect(host.handleUserAskResponse).not.toHaveBeenCalled()
 	})
 
-	it.each(["tool", "command", "use_mcp_server"] as const)(
-		"ツール系 ask（%s）は yesButtonClicked で承認しつつ text/images を渡す",
-		(type) => {
-			const host = makeHost({ text: "go", images: ["img"] })
+	// 承認の確認では呼ばれない（runAskFlow が除く）。入力は承認を兼ねず、利用者の言葉として答える。
+	it("取り出した入力を messageResponse として渡す（承認として扱わない）", () => {
+		const host = makeHost({ text: "hi", images: ["img"] })
 
-			drainQueuedMessageForAsk(host as never, type)
+		drainQueuedMessageForAsk(host as never)
 
-			expect(host.handleUserAskResponse).toHaveBeenCalledWith("yesButtonClicked", "go", ["img"])
-		},
-	)
-
-	it("非ツール系 ask（followup）は messageResponse で直接 fulfill する", () => {
-		const host = makeHost({ text: "hi" })
-
-		drainQueuedMessageForAsk(host as never, "followup")
-
-		expect(host.handleUserAskResponse).toHaveBeenCalledWith("messageResponse", "hi", undefined)
+		expect(host.handleUserAskResponse).toHaveBeenCalledWith("messageResponse", "hi", ["img"])
 	})
 })

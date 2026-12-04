@@ -108,7 +108,6 @@ export interface ToolEditProviderState {
 export interface ToolEditContext extends ToolTaskContext, ToolTaskSay, ToolFileContextTracker, ToolDiffViewProvider {
 	readonly cwd: string
 	didEditFile: boolean
-	processQueuedMessages(): void
 	readonly rooIgnoreController?: AgentIgnoreController
 	readonly rooProtectedController?: AgentProtectedController
 	readonly providerRef: WeakRef<{ getState(): Promise<ToolEditProviderState> }>

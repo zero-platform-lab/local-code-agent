@@ -23,12 +23,24 @@ function feedChunks(seq: Array<{ done: boolean; value?: unknown }>) {
 	mockedNext.mockReturnValue((async () => seq[i++]) as never)
 }
 
-function makeDeps() {
+function makeDeps(
+	opts: {
+		queued?: boolean
+		content?: { type: string }[]
+		toolCalls?: number
+		controller?: AbortController
+	} = {},
+) {
 	const host = {
 		taskId: "t1",
 		messageStore: { clineMessages: [] },
 		saveClineMessages: vi.fn(async () => {}),
-		stream: { currentRequestAbortController: undefined },
+		stream: {
+			currentRequestAbortController: opts.controller,
+			assistantMessageContent: opts.content ?? [],
+			streamingToolCallIndices: new Map(Array.from({ length: opts.toolCalls ?? 0 }, (_, i) => [`c${i}`, i])),
+		},
+		messageQueueService: { isEmpty: () => !opts.queued },
 	}
 	return {
 		host,
@@ -104,7 +116,7 @@ describe("runStreamingLoop", () => {
 
 		expect(mockedProcess).not.toHaveBeenCalled()
 		expect(mockedDrain).toHaveBeenCalledTimes(1)
-		expect(result).toEqual({ assistantMessage: "", reasoningMessage: "" })
+		expect(result).toEqual({ assistantMessage: "", reasoningMessage: "", yieldedToUserInput: false })
 	})
 
 	it("drainStream（fire-and-forget）が失敗しても throw せず console.error で握りつぶす", async () => {
@@ -122,5 +134,73 @@ describe("runStreamingLoop", () => {
 
 		expect(errSpy).toHaveBeenCalledWith("Background usage collection failed:", expect.any(Error))
 		errSpy.mockRestore()
+	})
+
+	describe("作業中の入力が届いたとき", () => {
+		it("考えや文章だけの間なら、接続を切って止め、残りは読まない", async () => {
+			feedChunks([{ done: false, value: "A" }, { done: false, value: "B" }, { done: true }])
+			const controller = new AbortController()
+
+			const result = await runStreamingLoop(
+				makeDeps({ queued: true, content: [{ type: "text" }], controller }) as never,
+				stream,
+				tokens,
+				0,
+			)
+
+			expect(result).toEqual({ assistantMessage: "A", reasoningMessage: "", yieldedToUserInput: true })
+			expect(mockedProcess).toHaveBeenCalledTimes(1)
+			expect(controller.signal.aborted).toBe(true)
+			// 切った応答の使用量は集めない。
+			expect(mockedDrain).not.toHaveBeenCalled()
+		})
+
+		it("接続の取っ手が無くても止める", async () => {
+			feedChunks([{ done: false, value: "A" }, { done: true }])
+
+			const result = await runStreamingLoop(makeDeps({ queued: true }) as never, stream, tokens, 0)
+
+			expect(result.yieldedToUserInput).toBe(true)
+		})
+
+		it("道具の呼び出しを受け取り始めていたら止めない", async () => {
+			feedChunks([{ done: false, value: "A" }, { done: false, value: "B" }, { done: true }])
+
+			const result = await runStreamingLoop(makeDeps({ queued: true, toolCalls: 1 }) as never, stream, tokens, 0)
+
+			expect(result.yieldedToUserInput).toBe(false)
+			expect(result.assistantMessage).toBe("AB")
+		})
+
+		it("道具の呼び出しが内容に入っていたら止めない", async () => {
+			feedChunks([{ done: false, value: "A" }, { done: true }])
+
+			const result = await runStreamingLoop(
+				makeDeps({ queued: true, content: [{ type: "text" }, { type: "tool_use" }] }) as never,
+				stream,
+				tokens,
+				0,
+			)
+
+			expect(result.yieldedToUserInput).toBe(false)
+		})
+
+		it("入力が無ければ止めない", async () => {
+			feedChunks([{ done: false, value: "A" }, { done: true }])
+
+			const result = await runStreamingLoop(makeDeps({ queued: false }) as never, stream, tokens, 0)
+
+			expect(result.yieldedToUserInput).toBe(false)
+			expect(mockedDrain).toHaveBeenCalledTimes(1)
+		})
+
+		it("止めるかの判定より、中断の判定を先にする", async () => {
+			feedChunks([{ done: false, value: "A" }, { done: true }])
+			mockedCheck.mockResolvedValue({ stop: true } as never)
+
+			const result = await runStreamingLoop(makeDeps({ queued: true }) as never, stream, tokens, 0)
+
+			expect(result.yieldedToUserInput).toBe(false)
+		})
 	})
 })

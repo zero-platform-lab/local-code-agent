@@ -574,7 +574,6 @@ describe("Cline", () => {
 				backoffAndAnnounce: vi.fn(async () => {}),
 				ask: vi.fn(async () => ({ response: "yesButtonClicked" })),
 				say: vi.fn(async () => {}),
-				processQueuedMessages: vi.fn(),
 				postCondenseTaskContext: vi.fn(async () => {}),
 			}
 			vi.spyOn(cline as unknown as { buildApiRequestDeps: () => unknown }, "buildApiRequestDeps").mockReturnValue(
@@ -2158,16 +2157,15 @@ describe("Cline", () => {
 			expect(first).toBe(second)
 		})
 
-		it("initCheckpointService / processQueuedMessages / dispose は例外なく委譲する", () => {
+		it("initCheckpointService / dispose は例外なく委譲する", () => {
 			const task = makeTask()
 			expect(() => task.initCheckpointService()).not.toThrow()
-			expect(() => task.processQueuedMessages()).not.toThrow()
 			expect(() => task.dispose()).not.toThrow()
 		})
 	})
 })
 
-describe("Queued message processing after condense", () => {
+describe("Queued messages and condense", () => {
 	function createProvider(): any {
 		const storageUri = { fsPath: path.join(os.tmpdir(), "test-storage") }
 		const ctx = {
@@ -2214,7 +2212,9 @@ describe("Queued message processing after condense", () => {
 		openAiApiKey: "test-api-key",
 	} as any
 
-	it("processes queued message after condense completes", async () => {
+	// 要約の後に待ち行列を取り出すと、確認が出ていないのに入力を応答として置き、次の確認が
+	// それを消していた。入力は次の要求の境目で渡す（takeUserInterjections.ts）。
+	it("要約しても待ち行列の入力は取り出さず、次の要求の境目まで残す", async () => {
 		const provider = createProvider()
 		const task = new Task({
 			provider,
@@ -2223,69 +2223,18 @@ describe("Queued message processing after condense", () => {
 			startTask: false,
 		})
 
-		// Make condense fast + deterministic
 		vi.spyOn(task as any, "getSystemPrompt").mockResolvedValue("system")
 		const submitSpy = vi.spyOn(task, "submitUserMessage").mockResolvedValue(undefined)
 
-		// Queue a message during condensing
 		task.messageQueueService.addMessage("queued text", ["img1.png"])
 
-		// Use fake timers to capture setTimeout(0) in processQueuedMessages
 		vi.useFakeTimers()
 		await task.condenseContext()
-
-		// Flush the microtask that submits the queued message
 		vi.runAllTimers()
 		vi.useRealTimers()
 
-		expect(submitSpy).toHaveBeenCalledWith("queued text", ["img1.png"])
-		expect(task.messageQueueService.isEmpty()).toBe(true)
-	})
-
-	it("does not cross-drain queues between separate tasks", async () => {
-		const providerA = createProvider()
-		const providerB = createProvider()
-
-		const taskA = new Task({
-			provider: providerA,
-			apiConfiguration: apiConfig,
-			task: "task A",
-			startTask: false,
-		})
-		const taskB = new Task({
-			provider: providerB,
-			apiConfiguration: apiConfig,
-			task: "task B",
-			startTask: false,
-		})
-
-		vi.spyOn(taskA as any, "getSystemPrompt").mockResolvedValue("system")
-		vi.spyOn(taskB as any, "getSystemPrompt").mockResolvedValue("system")
-
-		const spyA = vi.spyOn(taskA, "submitUserMessage").mockResolvedValue(undefined)
-		const spyB = vi.spyOn(taskB, "submitUserMessage").mockResolvedValue(undefined)
-
-		taskA.messageQueueService.addMessage("A message")
-		taskB.messageQueueService.addMessage("B message")
-
-		// Condense in task A should only drain A's queue
-		vi.useFakeTimers()
-		await taskA.condenseContext()
-		vi.runAllTimers()
-		vi.useRealTimers()
-
-		expect(spyA).toHaveBeenCalledWith("A message", undefined)
-		expect(spyB).not.toHaveBeenCalled()
-		expect(taskB.messageQueueService.isEmpty()).toBe(false)
-
-		// Now condense in task B should drain B's queue
-		vi.useFakeTimers()
-		await taskB.condenseContext()
-		vi.runAllTimers()
-		vi.useRealTimers()
-
-		expect(spyB).toHaveBeenCalledWith("B message", undefined)
-		expect(taskB.messageQueueService.isEmpty()).toBe(true)
+		expect(submitSpy).not.toHaveBeenCalled()
+		expect(task.messageQueueService.messages.map((m) => m.text)).toEqual(["queued text"])
 	})
 })
 

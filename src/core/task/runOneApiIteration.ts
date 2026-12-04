@@ -16,6 +16,9 @@ import {
 	type ProcessAssistantContentBranchHost,
 	type ProcessAssistantContentBranchResult,
 } from "./processAssistantContentBranch"
+import { removeTrailingUserTurn } from "../task-persistence/agentMessageUtils"
+import type { ApiMessage } from "../task-persistence"
+
 import { runStreamingLoop, type RunStreamingLoopHost } from "./runStreamingLoop"
 import type { EmptyResponseRetryStackItem } from "./handleEmptyAssistantResponse"
 import type { FinalizeIterationStackItem } from "./finalizeAssistantIterationForStack"
@@ -38,6 +41,7 @@ export type RunOneApiIterationHost = RunStreamingLoopHost &
 			didCompleteReadingStream: boolean
 		}
 		instanceId: string | number
+		messageStore: { apiConversationHistory: ApiMessage[] }
 	}
 
 export interface RunOneApiIterationDeps {
@@ -74,10 +78,22 @@ export interface RunOneApiIterationInput {
 	currentRetryAttempt: number
 }
 
+/** 作業中の入力のために止めた要求を、入力を含めて送り直すための項目。 */
+export interface YieldedRequestStackItem {
+	userContent: ContentBlockParam[]
+	includeFileDetails: false
+	retryAttempt: number
+	userMessageWasRemoved: true
+}
+
 export type RunOneApiIterationResult =
 	| {
 			action: "continue"
-			nextStackItem?: FinalizeIterationStackItem | EmptyResponseRetryStackItem | MidStreamRetryStackItem
+			nextStackItem?:
+				| FinalizeIterationStackItem
+				| EmptyResponseRetryStackItem
+				| MidStreamRetryStackItem
+				| YieldedRequestStackItem
 	  }
 	| { action: "break" }
 	| { action: "abandoned" }
@@ -92,9 +108,10 @@ export async function runOneApiIteration(
 
 	let assistantMessage = ""
 	let reasoningMessage = ""
+	let yieldedToUserInput = false
 
 	try {
-		;({ assistantMessage, reasoningMessage } = await runStreamingLoop(
+		;({ assistantMessage, reasoningMessage, yieldedToUserInput } = await runStreamingLoop(
 			{
 				host,
 				presentAssistantMessage: deps.presentAssistantMessage,
@@ -145,6 +162,23 @@ export async function runOneApiIteration(
 	// Need to call here in case the stream was aborted.
 	if (host.abort || host.abandoned) {
 		throw new Error(`[Agent#recursivelyMakeAgentRequests] task ${host.taskId}.${host.instanceId} aborted`)
+	}
+
+	if (yieldedToUserInput) {
+		// 作業中の入力が届いたので、道具の呼び出しが始まる前にこの応答を止めた。途中まで画面に出た
+		// 考えや文章を確定させ、この要求は「キャンセル」と表示する。止めた応答は記録に残さず、
+		// この番を記録から外して、入力を含めた中身で同じ要求を送り直す（入力は次の境目で足す）。
+		await deps.abortStream("user_cancelled")
+		removeTrailingUserTurn(host.messageStore.apiConversationHistory)
+		return {
+			action: "continue",
+			nextStackItem: {
+				userContent: input.currentUserContent,
+				includeFileDetails: false,
+				retryAttempt: input.currentRetryAttempt,
+				userMessageWasRemoved: true,
+			},
+		}
 	}
 
 	host.stream.didCompleteReadingStream = true

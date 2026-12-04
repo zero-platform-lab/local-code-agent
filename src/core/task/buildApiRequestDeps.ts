@@ -76,7 +76,6 @@ export type BuildApiRequestDepsHost = ApiRequestOrchestratorStateHost &
 			type: ClineAsk,
 			text?: string,
 		) => Promise<{ response: ClineAskResponse; text?: string; images?: string[] }>
-		processQueuedMessages: () => void
 		maybeWaitForProviderRateLimit: (retryAttempt: number) => Promise<void>
 		backoffAndAnnounce: (retryAttempt: number, error: unknown) => Promise<void>
 	}
@@ -116,7 +115,6 @@ export function buildApiRequestDeps(
 		restoreForHistory: host.piiMasker ? host.piiMasker.restoreExplicitly.bind(host.piiMasker) : undefined,
 		say: host.say.bind(host),
 		ask: host.ask.bind(host),
-		processQueuedMessages: host.processQueuedMessages.bind(host),
 		maybeWaitForProviderRateLimit: host.maybeWaitForProviderRateLimit.bind(host),
 		backoffAndAnnounce: host.backoffAndAnnounce.bind(host),
 		stampLastGlobalApiRequestTime: closures.stampLastGlobalApiRequestTime,

@@ -3,6 +3,8 @@ import type { ClineApiReqInfo, ClineMessage } from "@openai-agent/types"
 
 import { findLastIndex } from "../../shared/array"
 
+import { splitUserInterjection } from "./userInterjection"
+
 /**
  * `recursivelyMakeClineRequests` 準備フェーズの後半（env_details 追記 →
  * user message の会話履歴登録 → placeholder `api_req_started` の text 更新 →
@@ -48,10 +50,10 @@ export async function persistUserMessageAndPlaceholder(
 	const { host } = deps
 
 	// Add environment details as its own text block, separate from tool results.
-	const finalUserContent = [
-		...input.contentWithoutEnvDetails,
-		{ type: "text" as const, text: input.environmentDetails },
-	]
+	// 作業中の入力は env_details より後ろに置く。道具の結果の直後の文章は道具の結果に連結されるので
+	// （openai.ts の mergeIntoLastToolMessage）、入力がそこに来ないようにする。
+	const { before, interjection } = splitUserInterjection(input.contentWithoutEnvDetails)
+	const finalUserContent = [...before, { type: "text" as const, text: input.environmentDetails }, ...interjection]
 
 	// Only add user message to conversation history if:
 	// 1. This is the first attempt (retryAttempt === 0), AND

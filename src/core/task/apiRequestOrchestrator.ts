@@ -169,7 +169,6 @@ export interface ApiRequestOrchestratorDeps {
 		contextTruncation?: ContextTruncation,
 	) => Promise<unknown>
 	ask: (type: ClineAsk, text?: string) => Promise<{ response: ClineAskResponse; text?: string; images?: string[] }>
-	processQueuedMessages: () => void
 
 	// レート制限・バックオフ（既存 ApiRequestTimingController への委譲）
 	maybeWaitForProviderRateLimit: (retryAttempt: number) => Promise<void>
@@ -306,9 +305,6 @@ export async function condenseContext(deps: ApiRequestOrchestratorDeps): Promise
 		{ isNonInteractive: true } /* options */,
 		contextCondense,
 	)
-
-	// Process any queued messages after condensing completes
-	deps.processQueuedMessages()
 }
 
 /**

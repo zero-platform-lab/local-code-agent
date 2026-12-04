@@ -160,13 +160,30 @@ describe("runAskFlow", () => {
 
 		await runAskFlow({ host } as never, "followup", "hi", undefined, undefined, undefined)
 
-		expect(mockedDrain).toHaveBeenCalledWith(host, "followup")
+		expect(mockedDrain).toHaveBeenCalledWith(host)
 		expect(mockedSchedule).not.toHaveBeenCalled()
 		expect(mockedAwait).toHaveBeenCalledWith(
 			host,
 			expect.objectContaining({ shouldDrainQueuedMessageForAsk: true }),
 		)
 	})
+
+	it.each(["tool", "command", "use_mcp_server"] as const)(
+		"承認の確認（%s）は queue 非空でも drain せず、利用者の操作を待つ（schedule する）",
+		async (type) => {
+			const { host } = makeHost()
+			host.messageQueueService.isEmpty = vi.fn(() => false)
+
+			await runAskFlow({ host } as never, type, "approve?", undefined, undefined, undefined)
+
+			expect(mockedDrain).not.toHaveBeenCalled()
+			expect(mockedSchedule).toHaveBeenCalled()
+			expect(mockedAwait).toHaveBeenCalledWith(
+				host,
+				expect.objectContaining({ shouldDrainQueuedMessageForAsk: false, type }),
+			)
+		},
+	)
 
 	it("command_output は terminal flow-control：queue 非空でも drain せず schedule もしない", async () => {
 		const { host } = makeHost()

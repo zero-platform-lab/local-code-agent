@@ -132,4 +132,47 @@ describe("runOneApiIteration", () => {
 
 		expect(result).toEqual({ action: "abandoned" })
 	})
+
+	it("作業中の入力で応答を止めたら、止めた応答を残さず、この番を外して同じ中身で送り直す", async () => {
+		mockedStreamingLoop.mockResolvedValue({
+			assistantMessage: "partial",
+			reasoningMessage: "thinking",
+			yieldedToUserInput: true,
+		} as never)
+		const history = [
+			{ type: "message", role: "assistant", content: "earlier" },
+			{ type: "function_call_output", call_id: "c1", output: "ok" },
+			{ type: "message", role: "user", content: "env" },
+		]
+		const deps = makeDeps({ messageStore: { apiConversationHistory: history } })
+
+		const result = await runOneApiIteration(deps as never, { ...input, currentRetryAttempt: 2 })
+
+		expect(deps.abortStream).toHaveBeenCalledWith("user_cancelled")
+		expect(history).toEqual([{ type: "message", role: "assistant", content: "earlier" }])
+		expect(result).toEqual({
+			action: "continue",
+			nextStackItem: {
+				userContent: input.currentUserContent,
+				includeFileDetails: false,
+				retryAttempt: 2,
+				userMessageWasRemoved: true,
+			},
+		})
+		expect(deps.host.stream.isStreaming).toBe(false)
+		expect(mockedFinalize).not.toHaveBeenCalled()
+		expect(deps.addToApiConversationHistory).not.toHaveBeenCalled()
+	})
+
+	it("止めた後でも、タスクが止められていたら送り直さずに throw する", async () => {
+		mockedStreamingLoop.mockResolvedValue({
+			assistantMessage: "",
+			reasoningMessage: "",
+			yieldedToUserInput: true,
+		} as never)
+		const deps = makeDeps({ abort: true, messageStore: { apiConversationHistory: [] } })
+
+		await expect(runOneApiIteration(deps as never, input)).rejects.toThrow(/aborted/)
+		expect(deps.abortStream).not.toHaveBeenCalled()
+	})
 })

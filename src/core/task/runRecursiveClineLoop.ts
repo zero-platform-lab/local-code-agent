@@ -2,17 +2,19 @@ import type { ContentBlockParam } from "@openai-agent/types"
 import { checkMistakeLimit } from "./checkMistakeLimit"
 import { prepareRequestCycle, type PrepareRequestCycleDeps, type PrepareRequestCycleHost } from "./prepareRequestCycle"
 import { runOneRequest, type RunOneRequestDeps, type RunOneRequestHost } from "./runOneRequest"
+import { takeUserInterjections, type TakeUserInterjectionsHost } from "./takeUserInterjections"
 
 /**
  * `Task.recursivelyMakeClineRequests` の while ループ全体。
  *
- * stack を pop しつつ以下 4 phase を回す:
+ * stack を pop しつつ以下 5 phase を回す:
  *  1. abort check → throw（Task 側でも `[Agent#recursivelyMakeAgentRequests] task aborted`
  *     を投げる同じフォーマット）
- *  2. checkMistakeLimit + counter リセット
- *  3. prepareRequestCycle（rate limit → api_req_started → mention 展開 → mode 切替 →
+ *  2. takeUserInterjections（作業中に利用者が送った入力を、この要求に足す）
+ *  3. checkMistakeLimit + counter リセット
+ *  4. prepareRequestCycle（rate limit → api_req_started → mention 展開 → mode 切替 →
  *     env_details → user message 登録 + placeholder 更新）
- *  4. runOneRequest（tokens → reset streaming state → closures → attemptApiRequest →
+ *  5. runOneRequest（tokens → reset streaming state → closures → attemptApiRequest →
  *     runOneApiIteration = streaming loop + finalize + branch）
  *
  * runOneRequest の返り値 action に応じて break / continue / stack push を判断する。
@@ -27,7 +29,8 @@ export interface StackItem {
 }
 
 export type RunRecursiveClineLoopHost = PrepareRequestCycleHost &
-	RunOneRequestHost & {
+	RunOneRequestHost &
+	TakeUserInterjectionsHost & {
 		abort: boolean
 		taskId: string
 		instanceId: string | number
@@ -59,6 +62,9 @@ export async function runRecursiveClineLoop(
 		if (host.abort) {
 			throw new Error(`[Agent#recursivelyMakeAgentRequests] task ${host.taskId}.${host.instanceId} aborted`)
 		}
+
+		// 作業中に利用者が送った入力を、この要求に足す（送り直しも含め、要求の境目ごとに渡す）。
+		await takeUserInterjections(host, currentItem)
 
 		const mistakeCheck = await checkMistakeLimit({
 			host,

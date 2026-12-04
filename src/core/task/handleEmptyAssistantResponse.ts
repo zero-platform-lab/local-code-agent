@@ -1,4 +1,4 @@
-import { isUserTurn } from "../task-persistence/agentMessageUtils"
+import { removeTrailingUserTurn } from "../task-persistence/agentMessageUtils"
 import type { ContentBlockParam, MessageParam } from "@openai-agent/types"
 import type { ClineAsk } from "@openai-agent/types"
 
@@ -69,13 +69,7 @@ export async function handleEmptyAssistantResponse(
 	// we need to remove that message before retrying to avoid having two consecutive
 	// user messages (which would cause tool_result validation errors).
 	const state = await deps.getProviderState()
-	const history = host.messageStore.apiConversationHistory
-	if (history.length > 0) {
-		// 直前の user ターンを丸ごと取り除く（item 列では本文と tool 結果に割れている）。
-		while (history.length > 0 && isUserTurn(history[history.length - 1])) {
-			history.pop()
-		}
-	}
+	removeTrailingUserTurn(host.messageStore.apiConversationHistory)
 
 	// Check if we should auto-retry or prompt the user
 	if (state?.autoApprovalEnabled) {

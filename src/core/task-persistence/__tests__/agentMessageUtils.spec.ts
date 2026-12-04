@@ -17,6 +17,7 @@ import {
 	isUserTurn,
 	itemRole,
 	itemText,
+	removeTrailingUserTurn,
 	textMessage,
 	turnRole,
 	withText,
@@ -143,5 +144,23 @@ describe("textMessage / withText", () => {
 			ts: 1,
 			condenseParent: "c",
 		})
+	})
+})
+
+describe("removeTrailingUserTurn", () => {
+	it("末尾の利用者の番（本文と道具の結果）だけを外す", () => {
+		const history: AgentMessage[] = [userMsg, assistantMsg, call, output, userMsg, userMsg]
+
+		removeTrailingUserTurn(history)
+
+		expect(history).toEqual([userMsg, assistantMsg, call])
+	})
+
+	it("空の記録では何もしない", () => {
+		const history: AgentMessage[] = []
+
+		removeTrailingUserTurn(history)
+
+		expect(history).toEqual([])
 	})
 })

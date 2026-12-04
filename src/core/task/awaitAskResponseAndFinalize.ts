@@ -43,7 +43,7 @@ export async function awaitAskResponseAndFinalize(
 	host: AwaitAskResponseAndFinalizeHost,
 	input: AwaitAskResponseAndFinalizeInput,
 ): Promise<{ response: ClineAskResponse; text?: string; images?: string[]; autoDenyReason?: AutoDenyReason }> {
-	const { askTs, timeouts, type, shouldDrainQueuedMessageForAsk } = input
+	const { askTs, timeouts, shouldDrainQueuedMessageForAsk } = input
 
 	// Wait for askResponse to be set
 	await pWaitFor(
@@ -58,7 +58,7 @@ export async function awaitAskResponseAndFinalize(
 			// suggestion click that was incorrectly queued due to UI state), consume it
 			// immediately so the task doesn't hang.
 			if (shouldDrainQueuedMessageForAsk && !host.messageQueueService.isEmpty()) {
-				drainQueuedMessageForAsk(host, type)
+				drainQueuedMessageForAsk(host)
 			}
 
 			return false

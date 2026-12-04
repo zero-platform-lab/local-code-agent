@@ -89,7 +89,6 @@ import { getEnabledMcpToolsCount as runGetEnabledMcpToolsCount } from "./getEnab
 import { retrySaveApiConversationHistory as runRetrySaveApiConversationHistory } from "./retrySaveApiConversationHistory"
 import { startSubtask as runStartSubtask } from "./startSubtask"
 import { pushToolResultToUserContent as runPushToolResultToUserContent } from "./pushToolResultToUserContent"
-import { processQueuedMessages as runProcessQueuedMessages } from "./processQueuedMessages"
 import { saveClineMessages as runSaveClineMessages } from "./saveClineMessages"
 import { runRecursiveClineLoop } from "./runRecursiveClineLoop"
 import { TaskPiiMasker } from "../../services/pii/TaskPiiMasker"
@@ -803,10 +802,5 @@ export class Task extends EventEmitter<TaskEvents> implements TaskLike {
 			this._messageManager = new MessageManager(this)
 		}
 		return this._messageManager
-	}
-
-	/** queue に溜まった user message を 1 件 dequeue して submit する。 */
-	public processQueuedMessages(): void {
-		runProcessQueuedMessages(this)
 	}
 }

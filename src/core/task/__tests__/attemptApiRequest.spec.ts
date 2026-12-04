@@ -109,7 +109,6 @@ function makeDeps(opts: any = {}) {
 		backoffAndAnnounce: vi.fn(async () => {}),
 		ask: vi.fn(async () => ({ response: "yesButtonClicked" })),
 		say: vi.fn(async () => {}),
-		processQueuedMessages: vi.fn(),
 		postCondenseTaskContext: vi.fn(async () => {}),
 	} as any
 }

@@ -6,6 +6,8 @@ import type {
 	ImageBlockParam,
 } from "@openai-agent/types"
 
+import { isUserInterjectionText } from "../../shared/userInterjection"
+
 /**
  * 旧形式（Anthropic ベースの `{role, content}` メッセージ列）で保存された会話履歴を
  * `AgentMessage[]`（Responses item 列）へ変換する。
@@ -105,6 +107,8 @@ function emitBlocks(
 	meta: AgentMessageMeta,
 ): void {
 	let buf: AgentMessageContentPart[] = []
+	// 作業中の入力（userInterjection.ts）は、前の文章とまとめずに単独の発言にする。
+	let interjection = false
 	const flush = () => {
 		if (buf.length === 0) return
 		const hasImage = buf.some((p) => p.type === "input_image")
@@ -117,14 +121,20 @@ function emitBlocks(
 			role,
 			content: hasImage ? buf : textParts.map((p) => p.text).join("\n"),
 			...meta,
+			...(interjection ? { isUserInterjection: true } : {}),
 		})
 		buf = []
+		interjection = false
 	}
 
 	for (const block of blocks) {
 		if (!block || typeof block !== "object") continue
 		switch (block.type) {
 			case "text":
+				if (role === "user" && isUserInterjectionText(block.text)) {
+					flush()
+					interjection = true
+				}
 				buf.push({ type: "input_text", text: block.text })
 				break
 			case "image": {

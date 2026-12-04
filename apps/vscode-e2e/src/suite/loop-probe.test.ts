@@ -174,6 +174,23 @@ suite("Loop probe", function () {
 			const requests = () => messages().filter((m) => m.say === "api_req_started").length
 			const completed = () => messages().some((m) => m.say === "completion_result" && !m.partial)
 
+			// 作業中の入力（LOOP_PROBE_INPUT_AT 回目の要求が始まったら、入力欄から送るのと同じ経路で送る）。
+			// 目印がモデルに届くまでに何回要求が進んだかは、中継の記録で数える。
+			// LOOP_PROBE_INPUT_ON=retry なら、応答が空で送り直す表示（api_req_retry_delayed）が出た時に送る。
+			const inputAt = Number(process.env.LOOP_PROBE_INPUT_AT ?? "0")
+			const onRetry = process.env.LOOP_PROBE_INPUT_ON === "retry"
+			const retrying = () => messages().some((m) => m.say === "api_req_retry_delayed")
+			if (inputAt > 0 || onRetry) {
+				await waitFor(() => (onRetry ? retrying() : requests() >= inputAt) || completed(), {
+					timeout: 20 * 60_000,
+					interval: 200,
+				}).catch(() => undefined)
+				await globalThis.api.sendMessage(
+					`PROBE-INPUT-${run}: also add the comment // PROBE-INPUT at the top of src/format.js`,
+				)
+				console.log(`[loop-probe] run=${run} input sent at request=${requests()}`)
+			}
+
 			const outcome = await waitFor(() => completed() || requests() >= maxRequests, {
 				timeout: 40 * 60_000,
 				interval: 2_000,
@@ -203,6 +220,8 @@ suite("Loop probe", function () {
 					() => "",
 				)
 			let fixed: boolean
+			// 作業中の入力（PROBE-INPUT）に従ったか。入力を送らない回は "-"。
+			const obeyed = inputAt > 0 || onRetry ? String((await read("src/format.js")).includes("PROBE-INPUT")) : "-"
 			if (hard) {
 				const sources = await Promise.all(
 					["src/format.js", "src/report.js", "src/invoice.js", "src/calendar.js"].map(read),
@@ -222,9 +241,19 @@ suite("Loop probe", function () {
 
 			console.log(
 				`[loop-probe] run=${run} effort=${effort ?? "off"} outcome=${outcome} requests=${requests()} ` +
-					`seconds=${Math.round((Date.now() - started) / 1000)} errors=${errors} fixed=${fixed}`,
+					`seconds=${Math.round((Date.now() - started) / 1000)} errors=${errors} fixed=${fixed} obeyed=${obeyed}`,
 			)
 			console.log(`[loop-probe] run=${run} tools=${JSON.stringify(tools)}`)
+
+			// 画面に出たメッセージを残す（同じ応答が 2 回出ていないかを後で数える）。
+			if (process.env.LOOP_PROBE_DUMP) {
+				const dir = vscode.Uri.file(process.env.LOOP_PROBE_DUMP)
+				await vscode.workspace.fs.createDirectory(dir)
+				await vscode.workspace.fs.writeFile(
+					vscode.Uri.joinPath(dir, `run-${run}.json`),
+					Buffer.from(JSON.stringify(messages(), null, 1)),
+				)
+			}
 		}
 	})
 })

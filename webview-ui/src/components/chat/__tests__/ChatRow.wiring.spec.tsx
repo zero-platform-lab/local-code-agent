@@ -170,8 +170,8 @@ vi.mock("../ErrorRow", () => ({
 }))
 vi.mock("../WarningRow", () => ({
 	__esModule: true,
-	default: ({ warningMessage, message, onAction }: any) => (
-		<div data-testid="warning-row">
+	default: ({ warningMessage, title, message, onAction }: any) => (
+		<div data-testid="warning-row" data-title={title}>
 			{warningMessage ?? message}
 			{onAction ? <button data-testid="warning-action" onClick={onAction} /> : null}
 		</div>
@@ -954,6 +954,27 @@ describe("ChatRow wiring", () => {
 
 			expect(screen.getByTestId("warning-row")).toBeInTheDocument()
 			postMessage.mockRestore()
+		})
+
+		it("warns about a repeated call without progress, by level", () => {
+			for (const level of ["nudge", "replan", "stop"]) {
+				const { unmount } = renderRow({
+					say: "tool_repetition",
+					text: JSON.stringify({ tool: "read_file", count: 3, level }),
+				})
+
+				expect(screen.getByTestId("warning-row")).toHaveAttribute("data-title", "chat:toolRepetition.title")
+				expect(screen.getByTestId("warning-row")).toHaveTextContent(
+					`chat:toolRepetition.${level}:{"tool":"read_file","count":3}`,
+				)
+				unmount()
+			}
+		})
+
+		it("renders nothing for a repetition notice it cannot read", () => {
+			renderRow({ say: "tool_repetition", text: "not json" })
+
+			expect(screen.queryByTestId("warning-row")).not.toBeInTheDocument()
 		})
 
 		it("shows the result of a subtask", () => {

@@ -68,6 +68,23 @@ Otherwise, if you have not completed the task and do not need additional informa
 			feedback,
 		}),
 
+	/**
+	 * 進んでいない繰り返しの知らせ。道具の結果の末尾に足す（FR-LOOP-10b）。
+	 * `replan` 以降は、この作業で書き換えたファイルを挙げて、済んだことを思い出させる。
+	 */
+	toolRepetition: (level: "nudge" | "replan" | "stop", count: number, changedFiles: string[]) => {
+		const head = `[Repetition notice] You have now made this exact call ${count} times while the files were unchanged, and it returned the same result each time. Repeating it will not give you new information.`
+		if (level === "nudge") {
+			return `${head} Use the result above and take a different step.`
+		}
+		const done =
+			changedFiles.length > 0
+				? `Files you have changed in this task: ${changedFiles.join(", ")}.`
+				: "You have not changed any files in this task yet."
+		const replan = `${head} You are not making progress. Stop and re-plan before the next call: state what is blocking you, check what is already done, and choose a different approach. If the task cannot be completed as specified, explain why with attempt_completion. ${done}`
+		return level === "replan" ? replan : `${replan} The task has been paused because of this repetition.`
+	},
+
 	missingToolParameterError: (paramName: string) => {
 		const instructions = getToolInstructionsReminder()
 

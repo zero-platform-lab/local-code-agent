@@ -27,6 +27,10 @@ import type { AssistantMessageContent } from "./types"
 export interface PresentAssistantMessageCline {
 	readonly taskId: string
 	readonly instanceId: string
+	/** 作業の基点。繰り返しの判定で、書き換えたファイルを読み直すのに使う。 */
+	readonly cwd: string
+	/** 作業を終える。自動操縦で、立て直しても繰り返しが止まらないときに使う（FR-LOOP-10d）。 */
+	abortTask(isAbandoned?: boolean): Promise<void>
 
 	// Streaming / assistant message state（StreamingSession 集約）
 	abort: boolean

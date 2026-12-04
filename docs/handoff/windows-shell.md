@@ -30,7 +30,7 @@ git switch fix/cmd-utf8-output
 pnpm install
 ```
 
-開発ホスト（F5）で動かすのが早い。接続先は LAN の Ollama を使う。zero4（`qwen3-coder:30b`）は GPU が無く、長いリクエストの最初の応答に数分かかることがある。急ぐなら zero6（`qwen3-coder-next`）を使う。
+開発ホスト（F5）で動かすのが早い。接続先は LAN の Ollama を使う。GPU の無いホスト（`qwen3-coder:30b`）では、長いリクエストの最初の応答に数分かかることがある。急ぐなら GPU のあるホスト（`qwen3-coder-next`）を使う。
 
 設定の「シェル統合を使わない」は既定のまま（オン）にする。直した経路はこちらである。
 

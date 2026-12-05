@@ -11,7 +11,9 @@ import {
 	type ModelInfo,
 	type AgentMessage,
 	azureOpenAiDefaultApiVersion,
-	openAiModelInfoSaneDefaults,
+	defaultOpenAiModelInfo,
+	gptOssRecommendedSampling,
+	isGptOssModelId,
 	OPENAI_AZURE_AI_INFERENCE_PATH,
 } from "@openai-agent/types"
 
@@ -47,11 +49,6 @@ function readReasoningText(delta: unknown): { text: string; field: ReasoningFiel
 		return { text: candidate.reasoning, field: "reasoning" }
 	}
 	return undefined
-}
-
-/** gpt-oss 系のモデルか（gpt-oss-120b、gpt-oss:20b、openai/gpt-oss-120b など）。 */
-function isGptOss(modelId: string): boolean {
-	return /gpt-oss/i.test(modelId)
 }
 
 /** gpt-oss が受け付ける reasoning_effort（low / medium / high）に寄せる。 */
@@ -166,6 +163,7 @@ function summarizeSentRequest(reqObj: object): string {
 	const keys = [
 		"model",
 		"temperature",
+		"top_p",
 		"reasoning_effort",
 		"stream",
 		"stream_options",
@@ -298,6 +296,11 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 	 * ときだけ** 送る（未設定はサーバ既定に委ねる）。reasoning モデル（reasoning_effort を
 	 * 送る構成）は temperature を既定 (1) 以外にすると 400 になるため、reasoning のときは
 	 * 明示設定があっても送らない。
+	 *
+	 * gpt-oss は例外で、推奨の temperature 1.0・top_p 1.0 を常に送る（temperature は利用者の
+	 * 設定があればそちら）。サーバの既定は配信元ごとに違い（Cloudflare・LM Studio は 0.6〜0.8 の
+	 * ことがある）、推奨より低いと推論の質が落ちるため、サーバ任せにしない。gpt-oss は
+	 * reasoning_effort と temperature を一緒に受け付ける。
 	 */
 	protected buildCommonChatParams(
 		modelId: string,
@@ -312,12 +315,15 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 			tool_choice: metadata?.tool_choice,
 			parallel_tool_calls: metadata?.parallelToolCalls ?? true,
 		}
-		if (reasoning && isGptOss(modelId)) {
+		const sampling = this.gptOssSampling(modelId)
+		if (sampling) {
+			const sampled = { ...base, ...sampling }
+			if (!reasoning) return sampled
 			// gpt-oss は思考を切れず、受け付ける effort は low / medium / high だけ。
 			// 下の「tools があるなら none」は GPT-5.x 向けの回避策で、gpt-oss に "none" を送ると
 			// vLLM は 400 を返す（Ollama は黙って別の値に読み替える）。範囲外の値は近い値に寄せる
 			// （Ollama の読み替えと同じ: none / minimal → low、xhigh → high）。
-			return { ...base, reasoning_effort: toGptOssEffort(reasoning.reasoning_effort) }
+			return { ...sampled, reasoning_effort: toGptOssEffort(reasoning.reasoning_effort) }
 		}
 		if (reasoning) {
 			// GPT-5.x の chat/completions は **reasoning_effort + 関数ツールの併用が非対応**。
@@ -347,6 +353,22 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 			return { ...base, temperature: this.options.modelTemperature }
 		}
 		return base
+	}
+
+	/**
+	 * gpt-oss に送るサンプリング値（推奨の temperature 1.0・top_p 1.0）。temperature は利用者の
+	 * 設定があればそちら。gpt-oss 以外は undefined（何も足さない）。Chat Completions と
+	 * Responses の両経路で使う。
+	 */
+	private gptOssSampling(modelId: string): { temperature: number; top_p: number } | undefined {
+		if (!isGptOssModelId(modelId)) return undefined
+		return {
+			temperature:
+				typeof this.options.modelTemperature === "number"
+					? this.options.modelTemperature
+					: gptOssRecommendedSampling.temperature,
+			top_p: gptOssRecommendedSampling.topP,
+		}
 	}
 
 	/**
@@ -582,7 +604,8 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 
 	override getModel() {
 		const id = this.options.openAiModelId ?? ""
-		const info: ModelInfo = this.options.openAiCustomModelInfo ?? openAiModelInfoSaneDefaults
+		// 利用者が保存したモデル情報を優先し、無ければモデル名に合う既定（gpt-oss は推奨値）。
+		const info: ModelInfo = this.options.openAiCustomModelInfo ?? defaultOpenAiModelInfo(id)
 		const params = getModelParams({
 			modelId: id,
 			model: info,
@@ -825,6 +848,7 @@ export class OpenAiHandler extends BaseProvider implements SingleCompletionHandl
 					}
 				: {}),
 			...(reasoning ? { reasoning } : {}),
+			...this.gptOssSampling(modelId),
 		}
 
 		let stream: any

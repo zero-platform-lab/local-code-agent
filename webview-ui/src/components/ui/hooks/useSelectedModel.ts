@@ -1,4 +1,4 @@
-import { type ProviderSettings, openAiModelInfoSaneDefaults } from "@openai-agent/types"
+import { type ProviderSettings, defaultOpenAiModelInfo } from "@openai-agent/types"
 
 /**
  * Returns the currently selected model for the API configuration.
@@ -10,7 +10,8 @@ import { type ProviderSettings, openAiModelInfoSaneDefaults } from "@openai-agen
 export const useSelectedModel = (apiConfiguration?: ProviderSettings) => {
 	const provider = apiConfiguration?.apiProvider || "openai"
 	const id = apiConfiguration?.openAiModelId ?? apiConfiguration?.apiModelId ?? ""
-	const info = apiConfiguration?.openAiCustomModelInfo ?? openAiModelInfoSaneDefaults
+	// 送信側の OpenAiHandler.getModel と同じ規則（保存した値を優先し、無ければモデル名に合う既定）。
+	const info = apiConfiguration?.openAiCustomModelInfo ?? defaultOpenAiModelInfo(id)
 
 	return {
 		provider,

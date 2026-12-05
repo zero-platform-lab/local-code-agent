@@ -376,16 +376,108 @@ describe("送信 body（実 HTTP）", () => {
 		}
 	})
 
-	it("reasoning effort を有効にしていなければ、gpt-oss にも reasoning_effort を送らない", async () => {
+	// 推奨値（OpenAI のモデルカード）: temperature 1.0・top_p 1.0・reasoning effort medium。
+	// サーバの既定は配信元ごとに違うので、設定が無くても推奨値を送る。
+	it.each([
+		["ストリーミング", true],
+		["非ストリーミング", false],
+	])("設定が無ければ、gpt-oss には推奨値を送る（%s）", async (_label, streaming) => {
+		const server = await startServer(() =>
+			streaming
+				? { sse: [chunk({ content: "ok" }, "stop")] }
+				: {
+						json: {
+							choices: [{ message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+							usage: { prompt_tokens: 1, completion_tokens: 1 },
+						},
+					},
+		)
+		try {
+			const handler = new OpenAiHandler({
+				openAiBaseUrl: server.url,
+				openAiApiKey: "k",
+				openAiModelId: "gpt-oss:20b",
+				openAiStreamingEnabled: streaming,
+			})
+			await drain(handler.createMessage("sys", [user("hi")], tools))
+			const body = server.requests[0].body
+			expect([body.temperature, body.top_p, body.reasoning_effort]).toEqual([1, 1, "medium"])
+		} finally {
+			await server.close()
+		}
+	})
+
+	it("利用者の設定（温度・推論の深さ）があれば、そちらを送る。top_p は推奨値のまま", async () => {
+		const server = await startServer(() => ({ sse: [chunk({ content: "ok" }, "stop")] }))
+		try {
+			const handler = new OpenAiHandler({
+				openAiBaseUrl: server.url,
+				openAiApiKey: "k",
+				openAiModelId: "GPT-OSS-120B",
+				modelTemperature: 0.3,
+				openAiCustomModelInfo: {
+					contextWindow: 65_536,
+					supportsPromptCache: false,
+					reasoningEffort: "high",
+				},
+			})
+			await drain(handler.createMessage("sys", [user("hi")], tools))
+			const body = server.requests[0].body
+			expect([body.temperature, body.top_p, body.reasoning_effort]).toEqual([0.3, 1, "high"])
+		} finally {
+			await server.close()
+		}
+	})
+
+	it("推論の深さを切ってあれば、gpt-oss にも reasoning_effort を送らない。温度と top_p は送る", async () => {
 		const server = await startServer(() => ({ sse: [chunk({ content: "ok" }, "stop")] }))
 		try {
 			const handler = new OpenAiHandler({
 				openAiBaseUrl: server.url,
 				openAiApiKey: "k",
 				openAiModelId: "gpt-oss:20b",
+				enableReasoningEffort: false,
 			})
 			await drain(handler.createMessage("sys", [user("hi")], tools))
-			expect("reasoning_effort" in server.requests[0].body).toBe(false)
+			const body = server.requests[0].body
+			expect("reasoning_effort" in body).toBe(false)
+			expect([body.temperature, body.top_p]).toEqual([1, 1])
+		} finally {
+			await server.close()
+		}
+	})
+
+	it("gpt-oss 以外には、設定が無ければ温度も top_p も推論の深さも送らない（サーバ既定）", async () => {
+		const server = await startServer(() => ({ sse: [chunk({ content: "ok" }, "stop")] }))
+		try {
+			const handler = new OpenAiHandler({
+				openAiBaseUrl: server.url,
+				openAiApiKey: "k",
+				openAiModelId: "qwen3-coder",
+			})
+			await drain(handler.createMessage("sys", [user("hi")], tools))
+			const body = server.requests[0].body
+			expect(["temperature", "top_p", "reasoning_effort"].filter((k) => k in body)).toEqual([])
+		} finally {
+			await server.close()
+		}
+	})
+
+	it("Responses API でも、gpt-oss には推奨値を送る", async () => {
+		const server = await startServer(() => ({
+			json: { output: [{ type: "message", content: [{ type: "output_text", text: "ok" }] }] },
+		}))
+		try {
+			const handler = new OpenAiHandler({
+				openAiBaseUrl: server.url,
+				openAiApiKey: "k",
+				openAiModelId: "openai/gpt-oss-120b",
+				openAiUseResponsesApi: true,
+				openAiStreamingEnabled: false,
+			})
+			await drain(handler.createMessage("sys", [user("hi")]))
+			const body = server.requests[0].body
+			expect([body.temperature, body.top_p, body.reasoning]).toEqual([1, 1, { effort: "medium" }])
 		} finally {
 			await server.close()
 		}
@@ -415,8 +507,30 @@ describe("送信 body（実 HTTP）", () => {
 			const reasoning = input.filter((i) => i.type === "reasoning")
 			expect(reasoning).toEqual([{ type: "reasoning", encrypted_content: "ENC" }])
 			expect(input.map((i) => i.type)).toEqual(["message", "reasoning", "message"])
+			// gpt-oss 以外には温度も top_p も足さない。
+			expect(["temperature", "top_p"].filter((k) => k in server.requests[0].body)).toEqual([])
 		} finally {
 			await server.close()
 		}
+	})
+})
+
+describe("モデル情報の既定（gpt-oss）", () => {
+	it("保存したモデル情報が無ければ、gpt-oss は文脈長 131,072・画像なし・推論の深さ medium", () => {
+		const { info, reasoningEffort } = new OpenAiHandler({ openAiModelId: "gpt-oss-120b" }).getModel()
+		expect([info.contextWindow, info.supportsImages, reasoningEffort]).toEqual([131_072, false, "medium"])
+	})
+
+	it("保存したモデル情報があれば、gpt-oss でもそちらを使う", () => {
+		const { info } = new OpenAiHandler({
+			openAiModelId: "gpt-oss-120b",
+			openAiCustomModelInfo: { contextWindow: 65_536, supportsImages: true, supportsPromptCache: false },
+		}).getModel()
+		expect([info.contextWindow, info.supportsImages]).toEqual([65_536, true])
+	})
+
+	it("gpt-oss 以外は従来の既定（文脈長 128,000・画像あり・推論の深さなし）", () => {
+		const { info, reasoningEffort } = new OpenAiHandler({ openAiModelId: "gpt-4o" }).getModel()
+		expect([info.contextWindow, info.supportsImages, reasoningEffort]).toEqual([128_000, true, undefined])
 	})
 })

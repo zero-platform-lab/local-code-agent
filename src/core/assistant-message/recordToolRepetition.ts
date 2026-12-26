@@ -6,15 +6,16 @@ import type { ImageBlockParam, TextBlockParam, ToolResultBlockParam } from "@ope
 
 import { t } from "../../i18n"
 import type { ToolUse } from "../../shared/tools"
+import { buildToolRepetitionNotice } from "../../shared/toolRepetitionNotice"
 import { sanitizeToolUseId } from "../../utils/tool-id"
 import { formatResponse } from "../prompts/responses"
 import { parsePatch } from "../tools/apply-patch"
-import type { RepetitionVerdict, ToolRepetitionDetector } from "../tools/ToolRepetitionDetector"
+import type { ToolRepetitionDetector } from "../tools/ToolRepetitionDetector"
 
 export interface RecordToolRepetitionHost {
 	readonly cwd: string
 	abort: boolean
-	toolRepetitionDetector: Pick<ToolRepetitionDetector, "record" | "noteFileState" | "changedFiles">
+	toolRepetitionDetector: Pick<ToolRepetitionDetector, "record" | "noteFileState" | "changedFiles" | "window">
 	stream: { userMessageContent: (TextBlockParam | ImageBlockParam | ToolResultBlockParam)[] }
 	ask(type: ClineAsk, text?: string): Promise<{ response: ClineAskResponse; text?: string; images?: string[] }>
 	say(type: ClineSay, text?: string, images?: string[]): Promise<undefined>
@@ -26,13 +27,6 @@ export interface RecordToolRepetitionOptions {
 	writesFiles: boolean
 	/** 自動操縦か。止める段階で、利用者に聞かずに作業を終える。 */
 	autopilot: boolean
-}
-
-/** UI に出す繰り返しの知らせ（`say: "tool_repetition"` の本文）。 */
-export interface ToolRepetitionNotice {
-	tool: string
-	count: number
-	level: Exclude<RepetitionVerdict["level"], "none">
 }
 
 /**
@@ -79,7 +73,18 @@ export async function recordToolRepetition(
 	const verdict = host.toolRepetitionDetector.record(block, result)
 	if (verdict.level === "none") return
 
-	const notice: ToolRepetitionNotice = { tool: block.name, count: verdict.count, level: verdict.level }
+	// 何を繰り返して何が返っていたかを載せる。止めて聞くときに、利用者が原因を読めるようにする。
+	const notice = buildToolRepetitionNotice(
+		{
+			name: block.name,
+			params: block.params,
+			// 道具ごとに型の違う引数の集まり。要約では、キーと値を並べるだけなので形を問わない。
+			nativeArgs: block.nativeArgs as Record<string, unknown> | undefined,
+		},
+		{ level: verdict.level, count: verdict.count },
+		result,
+		host.toolRepetitionDetector.window,
+	)
 	await host.say("tool_repetition", JSON.stringify(notice))
 
 	const toolResult = host.stream.userMessageContent.find(
@@ -93,14 +98,27 @@ export async function recordToolRepetition(
 
 	if (options.autopilot) {
 		// 自動操縦は利用者がいない前提なので、聞かずに作業を終える（止めないと同じ所を回り続ける）。
-		await host.say("error", t("tools:toolRepetitionStopped", { toolName: block.name, count: verdict.count }))
+		await host.say(
+			"error",
+			t("tools:toolRepetitionStopped", {
+				call: notice.call,
+				result: notice.result,
+				count: notice.count,
+				window: notice.window,
+			}),
+		)
 		await host.abortTask()
 		return
 	}
 
 	const { response, text, images } = await host.ask(
 		"mistake_limit_reached",
-		t("tools:toolRepetitionLimitReached", { toolName: block.name }),
+		t("tools:toolRepetitionLimitReached", {
+			call: notice.call,
+			result: notice.result,
+			count: notice.count,
+			window: notice.window,
+		}),
 	)
 	if (response === "messageResponse") {
 		await host.say("user_feedback", text, images)

@@ -13,7 +13,8 @@ vi.mock("../../../i18n", () => ({
 
 import type { ToolUse } from "../../../shared/tools"
 import { formatResponse } from "../../prompts/responses"
-import { ToolRepetitionDetector } from "../../tools/ToolRepetitionDetector"
+import { REPETITION_WINDOW, ToolRepetitionDetector } from "../../tools/ToolRepetitionDetector"
+import { RESULT_EXCERPT_LENGTH } from "../../../shared/toolRepetitionNotice"
 import { editedPaths, recordToolRepetition } from "../recordToolRepetition"
 
 function call(name: string, params: Record<string, string>): ToolUse {
@@ -60,48 +61,78 @@ async function run(
 const read = call("read_file", { path: "a.js" })
 
 describe("recordToolRepetition", () => {
-	it("2 回目までは何もしない", async () => {
-		const host = makeHost()
-		await run(host, read, "body")
-		const second = await run(host, read, "body", undefined, "call_2")
+	/** 同じ read を n 回記録し、最後の道具の結果を返す。 */
+	async function repeat(
+		host: ReturnType<typeof makeHost>,
+		n: number,
+		options?: { writesFiles: boolean; autopilot: boolean },
+	) {
+		let last
+		for (let i = 1; i <= n; i++) last = await run(host, read, "body", options, `c${i}`)
+		return last
+	}
 
-		expect(second.content).toBe("body")
+	/** 止めるときに利用者へ見せる原因（呼び出し・結果の先頭・回数・範囲）。 */
+	const cause = (count: number) => ({
+		call: "read_file(path: a.js)",
+		result: "body",
+		count,
+		window: REPETITION_WINDOW,
+	})
+
+	it("4 回目までは何もしない", async () => {
+		const host = makeHost()
+		const fourth = await repeat(host, 4)
+
+		expect(fourth.content).toBe("body")
 		expect(host.say).not.toHaveBeenCalled()
 	})
 
-	it("3 回目は、その呼び出しの道具の結果に注意を足し、画面に知らせる", async () => {
+	it("5 回目は、その呼び出しの道具の結果に注意を足し、呼び出しと結果を添えて画面に知らせる", async () => {
 		const host = makeHost()
-		await run(host, read, "body", undefined, "c1")
-		await run(host, read, "body", undefined, "c2")
-		const third = await run(host, read, "body", undefined, "c3")
+		const fifth = await repeat(host, 5)
 
-		expect(third.content).toBe(`body\n\n${formatResponse.toolRepetition("nudge", 3, [])}`)
+		expect(fifth.content).toBe(`body\n\n${formatResponse.toolRepetition("nudge", 5, [])}`)
 		expect(host.stream.userMessageContent[0].content).toBe("body")
-		expect(host.say).toHaveBeenCalledWith(
-			"tool_repetition",
-			JSON.stringify({ tool: "read_file", count: 3, level: "nudge" }),
-		)
+		expect(host.say).toHaveBeenCalledTimes(1)
+		expect(host.say.mock.calls[0][0]).toBe("tool_repetition")
+		expect(JSON.parse(host.say.mock.calls[0][1] as string)).toEqual({
+			tool: "read_file",
+			level: "nudge",
+			...cause(5),
+		})
 		expect(host.ask).not.toHaveBeenCalled()
 	})
 
-	it("5 回目は、書き換えたファイルを挙げて立て直させる", async () => {
+	it("画面の知らせの結果は先頭だけにする", async () => {
+		const host = makeHost()
+		const long = "x".repeat(RESULT_EXCERPT_LENGTH + 1)
+		for (let i = 1; i <= 5; i++) await run(host, read, long, undefined, `c${i}`)
+
+		const notice = JSON.parse(host.say.mock.calls[0][1] as string)
+		expect(notice.result).toBe(`${"x".repeat(RESULT_EXCERPT_LENGTH)}…`)
+	})
+
+	it("8 回目は、書き換えたファイルを挙げて立て直させる", async () => {
 		const host = makeHost()
 		host.toolRepetitionDetector.noteFileState("src/x.js", "1")
-		for (let i = 1; i < 5; i++) await run(host, read, "body", undefined, `c${i}`)
-		const fifth = await run(host, read, "body", undefined, "c5")
+		const seventh = await repeat(host, 7)
+		const eighth = await run(host, read, "body", undefined, "c8")
 
-		expect(fifth.content).toBe(`body\n\n${formatResponse.toolRepetition("replan", 5, ["src/x.js"])}`)
+		expect(seventh.content).toBe(`body\n\n${formatResponse.toolRepetition("nudge", 7, ["src/x.js"])}`)
+		expect(eighth.content).toBe(`body\n\n${formatResponse.toolRepetition("replan", 8, ["src/x.js"])}`)
 		expect(host.ask).not.toHaveBeenCalled()
 	})
 
-	it("7 回目は利用者に聞き、言葉が返れば次の要求に足す", async () => {
+	it("10 回目は、原因を示して利用者に聞き、言葉が返れば次の要求に足す", async () => {
 		const host = makeHost({ response: "messageResponse", text: "try X", images: ["data:image/png;base64,AA"] })
-		for (let i = 1; i < 7; i++) await run(host, read, "body", undefined, `c${i}`)
-		await run(host, read, "body", undefined, "c7")
+		await repeat(host, 9)
+		expect(host.ask).not.toHaveBeenCalled()
+		await run(host, read, "body", undefined, "c10")
 
 		expect(host.ask).toHaveBeenCalledWith(
 			"mistake_limit_reached",
-			'tools:toolRepetitionLimitReached({"toolName":"read_file"})',
+			`tools:toolRepetitionLimitReached(${JSON.stringify(cause(10))})`,
 		)
 		expect(host.say).toHaveBeenCalledWith("user_feedback", "try X", ["data:image/png;base64,AA"])
 		expect(host.stream.userMessageContent.slice(-2)).toEqual([
@@ -111,28 +142,43 @@ describe("recordToolRepetition", () => {
 		expect(host.abortTask).not.toHaveBeenCalled()
 	})
 
-	it("7 回目で利用者が続行を選んだら、言葉は足さない", async () => {
+	it("10 回目で利用者が続行を選んだら、言葉は足さない", async () => {
 		const host = makeHost()
-		for (let i = 1; i < 7; i++) await run(host, read, "body", undefined, `c${i}`)
-		const seventh = await run(host, read, "body", undefined, "c7")
+		const tenth = await repeat(host, 10)
 
 		expect(host.ask).toHaveBeenCalledTimes(1)
-		expect(host.stream.userMessageContent.at(-1)).toBe(seventh)
-		expect(seventh.content).toContain(formatResponse.toolRepetition("stop", 7, []))
+		expect(host.stream.userMessageContent.at(-1)).toBe(tenth)
+		expect(tenth.content).toContain(formatResponse.toolRepetition("stop", 10, []))
 	})
 
-	it("自動操縦の 7 回目は、聞かずに理由を出して作業を終える", async () => {
+	it("自動操縦の 10 回目は、聞かずに原因を出して作業を終える", async () => {
 		const host = makeHost()
 		const options = { writesFiles: false, autopilot: true }
-		for (let i = 1; i < 7; i++) await run(host, read, "body", options, `c${i}`)
-		await run(host, read, "body", options, "c7")
+		await repeat(host, 9, options)
+		expect(host.abortTask).not.toHaveBeenCalled()
+		await run(host, read, "body", options, "c10")
 
 		expect(host.ask).not.toHaveBeenCalled()
-		expect(host.say).toHaveBeenCalledWith(
-			"error",
-			'tools:toolRepetitionStopped({"toolName":"read_file","count":7})',
-		)
+		expect(host.say).toHaveBeenCalledWith("error", `tools:toolRepetitionStopped(${JSON.stringify(cause(10))})`)
 		expect(host.abortTask).toHaveBeenCalledTimes(1)
+	})
+
+	// 自動操縦では人が答えないので、数え直しが起きない。直近の呼び出しの中だけで数えないと、
+	// 長い調べもので時間をおいて同じファイルを読み直すだけで、作業を終えてしまう。
+	it("自動操縦の長い調べもので、離れて同じ結果を 12 回読んでも、作業を終えない", async () => {
+		const host = makeHost()
+		const options = { writesFiles: false, autopilot: true }
+		let id = 0
+		for (let round = 0; round < 12; round++) {
+			for (let j = 0; j < REPETITION_WINDOW - 1; j++) {
+				await run(host, call("read_file", { path: `other${round}-${j}.js` }), "x", options, `c${id++}`)
+			}
+			const again = await run(host, read, "body", options, `c${id++}`)
+			expect(again.content).toBe("body")
+		}
+
+		expect(host.say).not.toHaveBeenCalled()
+		expect(host.abortTask).not.toHaveBeenCalled()
 	})
 
 	// 書き換えて試験を走らせ直すのは前進。書き換えた後の中身を読んで状態にする。
@@ -144,11 +190,11 @@ describe("recordToolRepetition", () => {
 
 		await fs.writeFile(path.join(cwd, "a.js"), "v1")
 		await run(host, write, "ok", writes, "w1")
-		await run(host, test, "fail", undefined, "t1")
-		await run(host, test, "fail", undefined, "t2")
+		// 書き換えなければ、次の 1 回が注意の段階（5 回目）に当たる所まで走らせる。
+		for (let i = 1; i < 5; i++) await run(host, test, "fail", undefined, `t${i}`)
 		await fs.writeFile(path.join(cwd, "a.js"), "v2")
 		await run(host, write, "ok", writes, "w2")
-		const after = await run(host, test, "fail", undefined, "t3")
+		const after = await run(host, test, "fail", undefined, "t5")
 
 		expect(after.content).toBe("fail")
 		expect(host.toolRepetitionDetector.changedFiles()).toEqual(["a.js"])

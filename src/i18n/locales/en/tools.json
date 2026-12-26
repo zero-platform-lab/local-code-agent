@@ -7,8 +7,8 @@
 		"imageWithSize": "Image file ({{size}} KB)",
 		"indentationAt": "(indentation mode at line {{line}})"
 	},
-	"toolRepetitionLimitReached": "Agent appears to be stuck in a loop, attempting the same action ({{toolName}}) repeatedly. This might indicate a problem with its current strategy. Consider rephrasing the task, providing more specific instructions, or guiding it towards a different approach.",
-	"toolRepetitionStopped": "Stopped the task: the agent made the same call ({{toolName}}) {{count}} times with the same result while the files were unchanged, and did not change its approach after being told. Autopilot ends the task instead of looping. Review the conversation, then give more specific instructions in a new task.",
+	"toolRepetitionLimitReached": "Paused to ask you: the same call kept returning the same result while the files were unchanged.\n\nCall: {{call}}\nCount: {{count}} times in the last {{window}} calls\nStart of the result: {{result}}\n\nThe model was told to try a different step and to re-plan, but kept repeating the call. \"Proceed Anyways\" resets the count and continues the task. If you type and send an instruction, the model receives it and continues.",
+	"toolRepetitionStopped": "Stopped the task: the same call kept returning the same result while the files were unchanged, and continued after the model was told to re-plan.\n\nCall: {{call}}\nCount: {{count}} times in the last {{window}} calls\nStart of the result: {{result}}\n\nAutopilot ends the task instead of looping. Review the conversation, then give more specific instructions in a new task.",
 	"unknownToolError": "Agent tried to use an unknown tool: \"{{toolName}}\". Retrying...",
 	"codebaseSearch": {
 		"approval": "Searching for '{{query}}' in codebase..."

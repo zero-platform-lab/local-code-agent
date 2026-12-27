@@ -23,6 +23,7 @@ vi.mock("../../tools/ToolRepetitionDetector", () => ({ ToolRepetitionDetector: v
 
 import { buildTaskCollaborators } from "../TaskBuilder"
 import { MistakeTracker } from "../MistakeTracker"
+import { ToolRepetitionDetector } from "../../tools/ToolRepetitionDetector"
 
 function makeInput(over: Record<string, unknown> = {}) {
 	return {
@@ -46,12 +47,15 @@ describe("buildTaskCollaborators", () => {
 
 		expect(collaborators.mistakeTracker).toBeInstanceOf(MistakeTracker)
 		expect(collaborators.mistakeTracker.limit).toBe(DEFAULT_CONSECUTIVE_MISTAKE_LIMIT)
+		// 繰り返しの判定も同じ上限を使う（0 以下なら止めない。FR-LOOP-10d）。
+		expect(ToolRepetitionDetector).toHaveBeenCalledWith(DEFAULT_CONSECUTIVE_MISTAKE_LIMIT)
 	})
 
 	it("consecutiveMistakeLimit を渡せばそれを使う", () => {
 		const collaborators = buildTaskCollaborators(makeInput({ consecutiveMistakeLimit: 7 }))
 
 		expect(collaborators.mistakeTracker.limit).toBe(7)
+		expect(ToolRepetitionDetector).toHaveBeenCalledWith(7)
 	})
 
 	it("rooIgnoreController.initialize() の失敗は握り潰してログするだけ（構築は成功する）", async () => {

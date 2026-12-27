@@ -19,6 +19,7 @@ vi.mock("../presentMcpToolUse", () => ({ presentMcpToolUse: vi.fn(async (..._a: 
 import { presentAssistantMessage, presentAssistantMessageInBackground } from "../presentAssistantMessage"
 import { presentToolUse } from "../presentToolUse"
 import { presentMcpToolUse } from "../presentMcpToolUse"
+import { MistakeTracker } from "../../task/MistakeTracker"
 
 const presentToolUseMock = presentToolUse as unknown as ReturnType<typeof vi.fn>
 const presentMcpToolUseMock = presentMcpToolUse as unknown as ReturnType<typeof vi.fn>
@@ -58,6 +59,7 @@ function makeCline(overrides: Record<string, unknown> = {}) {
 		instanceId: "inst-1",
 		abort: false,
 		stream,
+		mistakeTracker: new MistakeTracker(5),
 		say: vi.fn(async (..._a: unknown[]) => undefined),
 		// 既定では伏せ字を使わない（何も戻さない）
 		restoreForDisplay: vi.fn((text: string) => ({ text, restored: [] as string[] })),
@@ -201,6 +203,36 @@ describe("presentAssistantMessage - mcp_tool_use", () => {
 		expect(presentMcpToolUseMock.mock.calls[0][1]).toMatchObject({ type: "mcp_tool_use" })
 		expect(presentToolUseMock).not.toHaveBeenCalled()
 		expect(cline.stream.userMessageContentReady).toBe(true)
+	})
+
+	it("MCP のツールが失敗として数えたら、その中身（元の名前・引数・返したエラー）も覚える（FR-LOOP-09）", async () => {
+		const cline = makeCline()
+		presentMcpToolUseMock.mockImplementationOnce(async (c: any) => {
+			c.mistakeTracker.count++
+			c.stream.userMessageContent.push({
+				type: "tool_result",
+				tool_use_id: "c",
+				content: JSON.stringify({ status: "error", message: "The tool execution failed", error: "bad args" }),
+			})
+		})
+		cline.stream.assistantMessageContent = [
+			{ type: "mcp_tool_use", id: "c", name: "mcp_srv_search", arguments: { q: 1 }, partial: false },
+		]
+		cline.stream.didCompleteReadingStream = true
+
+		await presentAssistantMessage(cline)
+
+		expect(cline.mistakeTracker.recent).toEqual([{ tool: "mcp_srv_search", args: '{"q":1}', error: "bad args" }])
+	})
+
+	it("失敗として数えなかった呼び出しは覚えない", async () => {
+		const cline = makeCline()
+		cline.stream.assistantMessageContent = [{ type: "mcp_tool_use", id: "c", partial: false }]
+		cline.stream.didCompleteReadingStream = true
+
+		await presentAssistantMessage(cline)
+
+		expect(cline.mistakeTracker.recent).toEqual([])
 	})
 })
 

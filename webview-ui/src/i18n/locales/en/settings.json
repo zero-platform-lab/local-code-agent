@@ -361,8 +361,8 @@
 		},
 		"consecutiveMistakeLimit": {
 			"label": "Error & Repetition Limit",
-			"description": "Number of consecutive errors before showing 'Agent is having trouble' dialog. Repetition is counted separately: when the same call returns the same result while the files are unchanged, the agent is told to change its approach on the 5th and 8th time within the last 30 calls and is stopped on the 10th. Set to 0 to disable both stops (the notices still appear).",
-			"unlimitedDescription": "Unlimited retries enabled (auto-proceed). The dialog will never appear.",
+			"description": "Number of consecutive errors before the agent is told to find the cause and recover (default 5). The user is not asked: the recent failures are sent to the model and the task continues, and what happened is shown in the conversation. Repetition is counted separately: when the same call returns the same result while the files are unchanged, the agent is told to change its approach on the 5th and 8th time within the last 30 calls and is stopped on the 10th. Set to 0 to turn off the recovery notice and the repetition stop (the repetition notices still appear).",
+			"unlimitedDescription": "The agent is not told to recover after consecutive errors, and repetition does not stop the task.",
 			"warning": "⚠️ Setting to 0 allows unlimited retries which may consume significant API usage"
 		},
 		"reasoningEffort": {

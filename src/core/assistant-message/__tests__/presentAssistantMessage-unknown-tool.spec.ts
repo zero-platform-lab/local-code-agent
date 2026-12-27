@@ -2,6 +2,7 @@
 
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { presentAssistantMessage } from "../presentAssistantMessage"
+import { MistakeTracker } from "../../task/MistakeTracker"
 
 // Mock dependencies
 vi.mock("../../tools/validateToolUse", () => ({
@@ -30,7 +31,7 @@ describe("presentAssistantMessage - Unknown Tool Handling", () => {
 				didAlreadyUseTool: false,
 				didToolFailInCurrentTurn: false,
 			} as any,
-			mistakeTracker: { count: 0 } as any,
+			mistakeTracker: new MistakeTracker(5),
 			clineMessages: [],
 			api: {
 				getModel: () => ({ id: "test-model", info: {} }),
@@ -187,6 +188,14 @@ describe("presentAssistantMessage - Unknown Tool Handling", () => {
 		await presentAssistantMessage(mockTask)
 
 		expect(mockTask.mistakeTracker!.count).toBe(1)
+		// 失敗の中身（どのツールか・何を返したか）も覚え、上限で立て直しの知らせに並べる（FR-LOOP-09）。
+		expect(mockTask.mistakeTracker.recent).toEqual([
+			{
+				tool: "unknown_tool_1",
+				args: "{}",
+				error: 'Unknown tool "unknown_tool_1". This tool does not exist. Please use one of the available tools.',
+			},
+		])
 	})
 
 	it("should set userMessageContentReady after handling unknown tool", async () => {

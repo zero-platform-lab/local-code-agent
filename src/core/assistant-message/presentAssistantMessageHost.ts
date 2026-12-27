@@ -11,6 +11,7 @@ import type {
 import type { AutoDenyReason } from "../auto-approval/denyReason"
 
 import type { ApiHandler } from "../../api/types"
+import type { MistakeRecord } from "../task/MistakeTracker"
 import type { TaskProviderRef } from "../task/taskProviderRef"
 import type { ToolRepetitionDetector } from "../tools/ToolRepetitionDetector"
 
@@ -48,7 +49,7 @@ export interface PresentAssistantMessageCline {
 	}
 
 	// Tool bookkeeping
-	mistakeTracker: { count: number }
+	mistakeTracker: { count: number; noteFailure(record: MistakeRecord): void }
 	toolRepetitionDetector: ToolRepetitionDetector
 	tokenUsageTracker: {
 		recordToolUsage(toolName: ToolName): void

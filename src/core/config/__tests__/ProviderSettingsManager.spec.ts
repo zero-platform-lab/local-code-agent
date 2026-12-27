@@ -98,6 +98,7 @@ describe("ProviderSettingsManager", () => {
 					migrations: {
 						rateLimitSecondsMigrated: true,
 						consecutiveMistakeLimitMigrated: true,
+						consecutiveMistakeLimitDefault5Migrated: true,
 						todoListEnabledMigrated: true,
 					},
 				}),
@@ -194,7 +195,7 @@ describe("ProviderSettingsManager", () => {
 							apiProvider: "openai",
 							// this should not really be possible, unless someone has loaded a hand edited config,
 							// but we don't overwrite so we'll check that
-							consecutiveMistakeLimit: 5,
+							consecutiveMistakeLimit: 2,
 						},
 					},
 					migrations: {
@@ -209,10 +210,68 @@ describe("ProviderSettingsManager", () => {
 			// Get the last call to store, which should contain the migrated config
 			const calls = mockSecrets.store.mock.calls
 			const storedConfig = JSON.parse(calls[calls.length - 1][1])
-			expect(storedConfig.apiConfigs.default.consecutiveMistakeLimit).toEqual(3)
-			expect(storedConfig.apiConfigs.test.consecutiveMistakeLimit).toEqual(3)
-			expect(storedConfig.apiConfigs.existing.consecutiveMistakeLimit).toEqual(5)
+			// 未設定のものだけ既定値（5）で埋め、利用者が保存した値（2）は変えない。
+			expect(storedConfig.apiConfigs.default.consecutiveMistakeLimit).toEqual(5)
+			expect(storedConfig.apiConfigs.test.consecutiveMistakeLimit).toEqual(5)
+			expect(storedConfig.apiConfigs.existing.consecutiveMistakeLimit).toEqual(2)
 			expect(storedConfig.migrations.consecutiveMistakeLimitMigrated).toEqual(true)
+		})
+
+		it("保存されている連続ミスの上限のうち、前の既定値 3 だけを 5 にし、ほかの値は変えない", async () => {
+			mockSecrets.get.mockResolvedValue(
+				JSON.stringify({
+					currentApiConfigName: "a",
+					apiConfigs: {
+						a: { apiProvider: "openai", id: "a", consecutiveMistakeLimit: 3 },
+						b: { apiProvider: "openai", id: "b", consecutiveMistakeLimit: 2 },
+						c: { apiProvider: "openai", id: "c", consecutiveMistakeLimit: 4 },
+						d: { apiProvider: "openai", id: "d", consecutiveMistakeLimit: 0 },
+						e: { apiProvider: "openai", id: "e" },
+					},
+					modeApiConfigs: {},
+					migrations: {
+						rateLimitSecondsMigrated: true,
+						consecutiveMistakeLimitMigrated: true,
+						todoListEnabledMigrated: true,
+					},
+				}),
+			)
+
+			await providerSettingsManager.initialize()
+
+			const calls = mockSecrets.store.mock.calls
+			const stored = JSON.parse(calls[calls.length - 1][1])
+			expect(stored.apiConfigs.a.consecutiveMistakeLimit).toBe(5)
+			expect(stored.apiConfigs.b.consecutiveMistakeLimit).toBe(2)
+			expect(stored.apiConfigs.c.consecutiveMistakeLimit).toBe(4)
+			expect(stored.apiConfigs.d.consecutiveMistakeLimit).toBe(0)
+			expect(stored.apiConfigs.e.consecutiveMistakeLimit).toBeUndefined()
+			expect(stored.migrations.consecutiveMistakeLimitDefault5Migrated).toBe(true)
+		})
+
+		it("移行が済んだ後に利用者が選び直した 3 は、次に起動しても 3 のまま", async () => {
+			const profiles = {
+				currentApiConfigName: "a",
+				apiConfigs: { a: { apiProvider: "openai", id: "a", consecutiveMistakeLimit: 3 } },
+				modeApiConfigs: {},
+				migrations: {
+					rateLimitSecondsMigrated: true,
+					consecutiveMistakeLimitMigrated: true,
+					todoListEnabledMigrated: true,
+				},
+			}
+			mockSecrets.get.mockResolvedValueOnce(JSON.stringify(profiles))
+			await providerSettingsManager.initialize()
+			const migrated = JSON.parse(mockSecrets.store.mock.calls.at(-1)![1])
+			expect(migrated.apiConfigs.a.consecutiveMistakeLimit).toBe(5)
+
+			// 利用者が 3 を選び直して保存した。
+			migrated.apiConfigs.a.consecutiveMistakeLimit = 3
+			mockSecrets.store.mockClear()
+			mockSecrets.get.mockResolvedValueOnce(JSON.stringify(migrated))
+			await providerSettingsManager.initialize()
+
+			expect(mockSecrets.store).not.toHaveBeenCalled()
 		})
 
 		it("should call migrateTodoListEnabled if it has not done so already", async () => {
@@ -773,6 +832,7 @@ describe("ProviderSettingsManager", () => {
 			expect(stored.migrations).toEqual({
 				rateLimitSecondsMigrated: true,
 				consecutiveMistakeLimitMigrated: true,
+				consecutiveMistakeLimitDefault5Migrated: true,
 				todoListEnabledMigrated: true,
 			})
 		})

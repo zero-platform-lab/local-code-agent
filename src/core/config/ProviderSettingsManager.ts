@@ -19,6 +19,9 @@ type ModelMigrations = {
 	[K in ProviderName]?: Record<string, string>
 }
 
+/** 連続ミスの上限の、前の既定値。保存されているこの値は、今の既定値へ移す。 */
+const PREVIOUS_DEFAULT_CONSECUTIVE_MISTAKE_LIMIT = 3
+
 const MODEL_MIGRATIONS: ModelMigrations = {} as const satisfies ModelMigrations
 
 export const providerProfilesSchema = z.object({
@@ -29,6 +32,7 @@ export const providerProfilesSchema = z.object({
 		.object({
 			rateLimitSecondsMigrated: z.boolean().optional(),
 			consecutiveMistakeLimitMigrated: z.boolean().optional(),
+			consecutiveMistakeLimitDefault5Migrated: z.boolean().optional(),
 			todoListEnabledMigrated: z.boolean().optional(),
 		})
 		.optional(),
@@ -56,6 +60,7 @@ export class ProviderSettingsManager {
 		migrations: {
 			rateLimitSecondsMigrated: true, // Mark as migrated on fresh installs
 			consecutiveMistakeLimitMigrated: true, // Mark as migrated on fresh installs
+			consecutiveMistakeLimitDefault5Migrated: true, // Mark as migrated on fresh installs
 			todoListEnabledMigrated: true, // Mark as migrated on fresh installs
 		},
 	}
@@ -128,6 +133,7 @@ export class ProviderSettingsManager {
 					providerProfiles.migrations = {
 						rateLimitSecondsMigrated: false,
 						consecutiveMistakeLimitMigrated: false,
+						consecutiveMistakeLimitDefault5Migrated: false,
 						todoListEnabledMigrated: false,
 					} // Initialize with default values
 					isDirty = true
@@ -142,6 +148,14 @@ export class ProviderSettingsManager {
 				if (!providerProfiles.migrations.consecutiveMistakeLimitMigrated) {
 					await this.migrateConsecutiveMistakeLimit(providerProfiles)
 					providerProfiles.migrations.consecutiveMistakeLimitMigrated = true
+					isDirty = true
+				}
+
+				// 既定値を 3 から 5 に上げた。保存されている 3 も 5 にする（利用者が 2026-12-27 に決めた）。
+				// 上の移行の後に行う（未設定を埋めた値も、この時点の既定値になっている）。
+				if (!providerProfiles.migrations.consecutiveMistakeLimitDefault5Migrated) {
+					this.migrateConsecutiveMistakeLimitDefault(providerProfiles)
+					providerProfiles.migrations.consecutiveMistakeLimitDefault5Migrated = true
 					isDirty = true
 				}
 
@@ -194,6 +208,15 @@ export class ProviderSettingsManager {
 			}
 		} catch (error) {
 			console.error(`[MigrateConsecutiveMistakeLimit] Failed to migrate consecutive mistake limit:`, error)
+		}
+	}
+
+	/** 保存されている連続ミスの上限のうち、前の既定値（3）だけを今の既定値にする。ほかの値は変えない。 */
+	private migrateConsecutiveMistakeLimitDefault(providerProfiles: ProviderProfiles) {
+		for (const apiConfig of Object.values(providerProfiles.apiConfigs)) {
+			if (apiConfig.consecutiveMistakeLimit === PREVIOUS_DEFAULT_CONSECUTIVE_MISTAKE_LIMIT) {
+				apiConfig.consecutiveMistakeLimit = DEFAULT_CONSECUTIVE_MISTAKE_LIMIT
+			}
 		}
 	}
 

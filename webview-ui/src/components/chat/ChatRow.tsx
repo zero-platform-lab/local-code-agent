@@ -1482,6 +1482,29 @@ export const ChatRowContent = ({
 								})}`
 					return <WarningRow title={t("chat:toolRepetition.title")} message={`${summary}${detail}`} />
 				}
+				case "mistake_recovery": {
+					// 連続ミスの上限に達し、利用者に聞かずにモデルへ立て直しを促した知らせ（FR-LOOP-09）。
+					// 何が失敗したかを並べ、読めば原因がわかるようにする。
+					const notice = safeJsonParse<{
+						count: number
+						failures?: { tool?: string; args?: string; error: string }[]
+					}>(message.text)
+					if (!notice) return null
+					const failures = (notice.failures ?? []).map(
+						(f, i) => `${i + 1}. ${f.tool ? `${f.tool}: ${f.error}` : t("chat:mistakeRecovery.noTool")}`,
+					)
+					const body = t("chat:mistakeRecovery.message", { count: notice.count })
+					return (
+						<WarningRow
+							title={t("chat:mistakeRecovery.title")}
+							message={
+								failures.length > 0
+									? `${body}\n${t("chat:mistakeRecovery.recent")}\n${failures.join("\n")}`
+									: body
+							}
+						/>
+					)
+				}
 				default:
 					return (
 						<>

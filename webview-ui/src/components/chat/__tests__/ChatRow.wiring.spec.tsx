@@ -972,6 +972,47 @@ describe("ChatRow wiring", () => {
 			}
 		})
 
+		it("shows the recovery notice with each recent failure, without asking (FR-LOOP-09)", () => {
+			renderRow({
+				say: "mistake_recovery",
+				text: JSON.stringify({
+					count: 3,
+					failures: [
+						{
+							tool: "write_to_file",
+							args: '{"path":"a.ts"}',
+							error: "Missing value for required parameter 'content'.",
+						},
+						{ error: "The response did not call any tool." },
+					],
+				}),
+			})
+
+			const row = screen.getByTestId("warning-row")
+			expect(row).toHaveAttribute("data-title", "chat:mistakeRecovery.title")
+			expect(row.textContent).toBe(
+				[
+					'chat:mistakeRecovery.message:{"count":3}',
+					"chat:mistakeRecovery.recent",
+					"1. write_to_file: Missing value for required parameter 'content'.",
+					"2. chat:mistakeRecovery.noTool",
+				].join("\n"),
+			)
+			expect(screen.queryByTestId("error-row")).not.toBeInTheDocument()
+		})
+
+		it("shows only the summary when the recovery notice has no failures listed", () => {
+			renderRow({ say: "mistake_recovery", text: JSON.stringify({ count: 5 }) })
+
+			expect(screen.getByTestId("warning-row").textContent).toBe('chat:mistakeRecovery.message:{"count":5}')
+		})
+
+		it("renders nothing for a recovery notice it cannot read", () => {
+			renderRow({ say: "mistake_recovery", text: "not json" })
+
+			expect(screen.queryByTestId("warning-row")).not.toBeInTheDocument()
+		})
+
 		// 継ぎ目: 拡張が送る知らせ（buildToolRepetitionNotice）をそのまま画面に渡し、原因が出ることを確かめる。
 		it("shows the repeated call, its count in the window and the start of the result", () => {
 			const notice = buildToolRepetitionNotice(

@@ -3,6 +3,7 @@ import type { ClineSay } from "@openai-agent/types"
 
 import type { AssistantMessageContent } from "../assistant-message/types"
 import { formatResponse } from "../prompts/responses"
+import type { MistakeRecord } from "./MistakeTracker"
 
 /**
  * ストリーム完了後、assistant が tool_use / mcp_tool_use を1つも呼ばなかった場合の
@@ -21,7 +22,7 @@ export interface HandleAssistantToolUseHost {
 		userMessageContent: (TextBlockParam | ImageBlockParam | ToolResultBlockParam)[]
 	}
 	graceRetry: { noToolUse: number }
-	mistakeTracker: { count: number }
+	mistakeTracker: { count: number; noteFailure(record: MistakeRecord): void }
 	say: (type: ClineSay, text?: string) => Promise<unknown>
 }
 
@@ -45,6 +46,7 @@ export async function handleAssistantToolUseFollowup(host: HandleAssistantToolUs
 	if (host.graceRetry.noToolUse >= 2) {
 		await host.say("error", "MODEL_NO_TOOLS_USED")
 		host.mistakeTracker.count++
+		host.mistakeTracker.noteFailure({ error: "The response did not call any tool." })
 	}
 
 	// Use the task's locked protocol for consistent behavior

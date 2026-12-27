@@ -4,6 +4,7 @@ import type { PresentAssistantMessageCline } from "./presentAssistantMessageHost
 
 import { presentMcpToolUse } from "./presentMcpToolUse"
 import { presentToolUse } from "./presentToolUse"
+import { runAndNoteMistake } from "./noteToolMistake"
 
 /**
  * Processes and presents assistant message content to the user interface.
@@ -82,7 +83,8 @@ export async function presentAssistantMessage(cline: PresentAssistantMessageClin
 
 	switch (block.type) {
 		case "mcp_tool_use": {
-			await presentMcpToolUse(cline, block as McpToolUse)
+			const mcpBlock = block as McpToolUse
+			await runAndNoteMistake(cline, mcpBlock, () => presentMcpToolUse(cline, mcpBlock))
 			break
 		}
 		case "text": {
@@ -109,7 +111,8 @@ export async function presentAssistantMessage(cline: PresentAssistantMessageClin
 			break
 		}
 		case "tool_use": {
-			await presentToolUse(cline, block as ToolUse)
+			const toolBlock = block as ToolUse
+			await runAndNoteMistake(cline, toolBlock, () => presentToolUse(cline, toolBlock))
 			break
 		}
 	}

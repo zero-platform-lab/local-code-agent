@@ -194,7 +194,9 @@ function checkAutopilot({
 				text: firstSuggestion(text) ?? AUTOPILOT_NO_SUGGESTION_ANSWER,
 			}
 
-		// 再試行・続行のボタンを押したのと同じ。連続ミスとリクエスト数・料金の上限では止めない。
+		// 再試行・続行のボタンを押したのと同じ。リクエスト数・料金の上限では止めない。
+		// mistake_limit_reached は、自動操縦では出さない（連続ミスでは確認を出さず、繰り返しでは
+		// 聞かずに作業を終える）。出た場合に止めないよう、続行を選ぶ。
 		case "api_req_failed":
 		case "mistake_limit_reached":
 		case "auto_approval_max_req_reached":

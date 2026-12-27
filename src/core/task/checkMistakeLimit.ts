@@ -1,61 +1,50 @@
 import type { ContentBlockParam } from "@openai-agent/types"
-import type { ClineAskResponse } from "@openai-agent/types"
 
 import { formatResponse } from "../prompts/responses"
-import { t } from "../../i18n"
+import { attachRecoveryNotice } from "./describeMistake"
+import type { MistakeRecord } from "./MistakeTracker"
 
 /**
- * 直近の consecutive mistake 回数がユーザー設定の上限に達していたら、
- * mistake_limit_reached ダイアログを webview に投げ、ユーザーからの追加指示を
- * 受け取って userContent への追加ブロックにして返す。
+ * 連続ミスの上限に達していたら、モデルへ立て直しの知らせを送る（FR-LOOP-09）。
  *
- * Task の中核ループから切り出した純粋関数版。fired フラグでダイアログを
- * 実際に発火したかを呼び出し側に伝え、呼び出し側は `consecutiveMistakeCount`
- * を 0 にリセットするかどうかを判断する（現行動作: 発火したらリセット、
- * 追加コンテンツはユーザーが応答した時のみ）。
+ * 以前は利用者に確認（`mistake_limit_reached`）を出して答えを待っていた。確認の文は
+ * どのエラーが起きたかを示さず、利用者は原因も判断材料も無いまま続行を押すしかなかった。
+ * 今は確認を出さず、直近の失敗を具体的に並べた知らせを、次にモデルへ送る内容に足して
+ * 原因を調べさせる。画面には止めずに同じ中身を表示する（`say: "mistake_recovery"`）。
+ * 知らせを送ったら回数を 0 に戻す（覚えていた失敗も捨てる）。何回送っても止めない。
+ * 止めるのは、利用者の停止の操作と、進んでいない繰り返しの判定（FR-LOOP-10）である。
  */
 export interface CheckMistakeLimitStateHost {
-	mistakeTracker: { count: number; limit: number }
+	mistakeTracker: { count: number; limit: number; recent: readonly MistakeRecord[] }
+}
+
+/** 画面に出す立て直しの知らせ（`say: "mistake_recovery"` の本文）。 */
+export interface MistakeRecoveryNotice {
+	count: number
+	failures: MistakeRecord[]
 }
 
 export interface CheckMistakeLimitDeps {
 	host: CheckMistakeLimitStateHost
-	ask: (
-		type: "mistake_limit_reached",
-		text?: string,
-	) => Promise<{ response: ClineAskResponse; text?: string; images?: string[] }>
-	say: (type: "user_feedback", text: string, images?: string[]) => Promise<unknown>
+	say: (type: "mistake_recovery", text: string) => Promise<unknown>
 }
 
-export interface CheckMistakeLimitResult {
-	/** currentUserContent に concat すべき追加ブロック（応答が無ければ空）。 */
-	additionalContent: ContentBlockParam[]
-	/** ダイアログを実際に投げたか。true なら呼び出し側で count をリセットする。 */
-	fired: boolean
-}
+/** `none`: 上限前。`notice`: 知らせを足し、回数を 0 に戻した。 */
+export type CheckMistakeLimitAction = "none" | "notice"
 
-export async function checkMistakeLimit(deps: CheckMistakeLimitDeps): Promise<CheckMistakeLimitResult> {
-	const { host } = deps
-	if (!(host.mistakeTracker.limit > 0 && host.mistakeTracker.count >= host.mistakeTracker.limit)) {
-		return { additionalContent: [], fired: false }
+export async function checkMistakeLimit(
+	deps: CheckMistakeLimitDeps,
+	currentUserContent: ContentBlockParam[],
+): Promise<{ action: CheckMistakeLimitAction }> {
+	const { mistakeTracker } = deps.host
+	if (!(mistakeTracker.limit > 0 && mistakeTracker.count >= mistakeTracker.limit)) {
+		return { action: "none" }
 	}
 
-	const { response, text, images } = await deps.ask(
-		"mistake_limit_reached",
-		t("common:errors.mistake_limit_guidance"),
-	)
+	const notice: MistakeRecoveryNotice = { count: mistakeTracker.count, failures: [...mistakeTracker.recent] }
+	await deps.say("mistake_recovery", JSON.stringify(notice))
+	attachRecoveryNotice(currentUserContent, formatResponse.mistakeRecovery(notice.count, notice.failures))
+	mistakeTracker.count = 0
 
-	if (response !== "messageResponse") {
-		return { additionalContent: [], fired: true }
-	}
-
-	await deps.say("user_feedback", text ?? "", images)
-
-	return {
-		additionalContent: [
-			{ type: "text" as const, text: formatResponse.tooManyMistakes(text) },
-			...formatResponse.imageBlocks(images),
-		],
-		fired: true,
-	}
+	return { action: "notice" }
 }

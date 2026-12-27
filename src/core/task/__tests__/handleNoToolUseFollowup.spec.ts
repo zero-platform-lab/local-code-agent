@@ -16,7 +16,7 @@ function makeHost(
 			userMessageContent: [] as Array<{ type: string; text?: string }>,
 		},
 		graceRetry: { noToolUse: opts.noToolUse ?? 0 },
-		mistakeTracker: { count: opts.count ?? 0 },
+		mistakeTracker: { count: opts.count ?? 0, noteFailure: vi.fn() },
 		say,
 	}
 	return { host, say }
@@ -51,6 +51,7 @@ describe("handleAssistantToolUseFollowup", () => {
 
 		expect(host.graceRetry.noToolUse).toBe(1)
 		expect(host.mistakeTracker.count).toBe(3)
+		expect(host.mistakeTracker.noteFailure).not.toHaveBeenCalled()
 		expect(say).not.toHaveBeenCalled()
 		// grace retry でも「ツールを使ってください」プロンプトは常に積む
 		expect(host.stream.userMessageContent).toHaveLength(1)
@@ -66,6 +67,10 @@ describe("handleAssistantToolUseFollowup", () => {
 		expect(host.graceRetry.noToolUse).toBe(2)
 		expect(say).toHaveBeenCalledWith("error", "MODEL_NO_TOOLS_USED")
 		expect(host.mistakeTracker.count).toBe(4)
+		// 失敗の中身も覚え、上限で立て直しの知らせに並べる（FR-LOOP-09）。
+		expect(host.mistakeTracker.noteFailure).toHaveBeenCalledExactlyOnceWith({
+			error: "The response did not call any tool.",
+		})
 		expect(host.stream.userMessageContent).toHaveLength(1)
 		expect(host.stream.userMessageContent[0].text).toContain("[ERROR] You did not use a tool")
 	})

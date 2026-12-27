@@ -20,7 +20,7 @@ import { z } from "zod"
  * - `api_req_failed`: API request failed, asking user whether to retry
  * - `resume_task`: Confirmation needed to resume a previously paused task
  * - `resume_completed_task`: Confirmation needed to resume a task that was already marked as completed
- * - `mistake_limit_reached`: Too many errors encountered, needs user guidance on how to proceed
+ * - `mistake_limit_reached`: The agent kept repeating the same call without progress and the user is asked how to proceed (consecutive tool errors no longer ask; see `mistake_recovery`)
  * - `use_mcp_server`: Permission to use Model Context Protocol (MCP) server functionality
  * - `auto_approval_max_req_reached`: Auto-approval limit has been reached, manual approval required
  */
@@ -141,6 +141,7 @@ export function isNonBlockingAsk(ask: ClineAsk): ask is NonBlockingAsk {
  * - `codebase_search_result`: Results from searching the codebase
  * - `too_many_tools_warning`: Warning that too many MCP tools are enabled, which may confuse the LLM
  * - `tool_repetition`: The same tool call returned the same result repeatedly while the files were unchanged (JSON: tool, count, level)
+ * - `mistake_recovery`: Tool calls failed consecutively up to the limit; the agent was told to find the cause and recover, without asking the user (JSON: count, failures)
  */
 export const clineSays = [
 	"error",
@@ -171,6 +172,7 @@ export const clineSays = [
 	"user_edit_todos",
 	"too_many_tools_warning",
 	"tool_repetition",
+	"mistake_recovery",
 	"tool",
 ] as const
 

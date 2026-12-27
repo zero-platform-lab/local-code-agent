@@ -375,7 +375,8 @@ describe("Cline", () => {
 				startTask: false,
 			})
 
-			expect(cline.mistakeTracker.limit).toBe(3)
+			// 既定値は 5（利用者が「3 回は短すぎる」とした）。
+			expect(cline.mistakeTracker.limit).toBe(5)
 		})
 
 		it("should respect provided consecutiveMistakeLimit", () => {

@@ -1,86 +1,78 @@
 import { describe, it, expect, vi } from "vitest"
 
-import { checkMistakeLimit } from "../checkMistakeLimit"
+import type { ContentBlockParam } from "@openai-agent/types"
 
-function makeDeps(
-	opts: {
-		count?: number
-		limit?: number
-		askResult?: { response: string; text?: string; images?: string[] }
-	} = {},
-) {
-	const ask = vi.fn((..._a: unknown[]) => Promise.resolve(opts.askResult ?? { response: "yesButtonClicked" }))
+import { checkMistakeLimit } from "../checkMistakeLimit"
+import { MistakeTracker } from "../MistakeTracker"
+
+const READ_FAILURE = { tool: "read_file", args: '{"path":""}', error: "Missing value for required parameter 'path'." }
+const NO_TOOL = { error: "The response did not call any tool." }
+/** 引数を持たない失敗（引数を解析できなかった呼び出しなど）。 */
+const NO_ARGS = { tool: "no_such_tool", error: "Unknown tool." }
+
+function makeDeps(opts: { count?: number; limit?: number } = {}) {
+	const tracker = new MistakeTracker(opts.limit ?? 5)
+	tracker.count = opts.count ?? 0
+	tracker.noteFailure(READ_FAILURE)
+	tracker.noteFailure(NO_TOOL)
+	tracker.noteFailure(NO_ARGS)
 	const say = vi.fn((..._a: unknown[]) => Promise.resolve())
-	const deps = {
-		host: { mistakeTracker: { count: opts.count ?? 0, limit: opts.limit ?? 3 } },
-		ask,
-		say,
-	}
-	return { deps, ask, say }
+	// 上限に達しても利用者には聞かない。渡されても呼ばないことを確かめる。
+	const ask = vi.fn()
+	const deps = { host: { mistakeTracker: tracker }, say, ask }
+	return { deps, tracker, say, ask }
 }
+
+function toolResult(content: string): ContentBlockParam[] {
+	return [{ type: "tool_result", tool_use_id: "call_1", content }]
+}
+
+const resultText = (content: ContentBlockParam[]) => (content[0] as { content: string }).content
 
 describe("checkMistakeLimit", () => {
 	it("limit が 0（無効）なら count に関わらず発火しない", async () => {
-		const { deps, ask, say } = makeDeps({ limit: 0, count: 99 })
+		const { deps, say, ask } = makeDeps({ limit: 0, count: 99 })
+		const content = toolResult("x")
 
-		const result = await checkMistakeLimit(deps as never)
+		const result = await checkMistakeLimit(deps as never, content)
 
-		expect(result).toEqual({ additionalContent: [], fired: false })
-		expect(ask).not.toHaveBeenCalled()
+		expect(result).toEqual({ action: "none" })
+		expect(content).toEqual(toolResult("x"))
 		expect(say).not.toHaveBeenCalled()
+		expect(ask).not.toHaveBeenCalled()
 	})
 
 	it("count が limit 未満なら発火しない", async () => {
-		const { deps, ask } = makeDeps({ limit: 3, count: 2 })
+		const { deps, say } = makeDeps({ limit: 5, count: 4 })
+		const content = toolResult("x")
 
-		const result = await checkMistakeLimit(deps as never)
+		const result = await checkMistakeLimit(deps as never, content)
 
-		expect(result).toEqual({ additionalContent: [], fired: false })
-		expect(ask).not.toHaveBeenCalled()
-	})
-
-	it("上限到達でダイアログを投げるが、ユーザーが応答しなければ fired=true・追加コンテンツ無し・say も呼ばない", async () => {
-		const { deps, ask, say } = makeDeps({ limit: 3, count: 3, askResult: { response: "yesButtonClicked" } })
-
-		const result = await checkMistakeLimit(deps as never)
-
-		expect(ask).toHaveBeenCalledWith("mistake_limit_reached", expect.any(String))
-		expect(result).toEqual({ additionalContent: [], fired: true })
+		expect(result).toEqual({ action: "none" })
+		expect(content).toEqual(toolResult("x"))
 		expect(say).not.toHaveBeenCalled()
 	})
 
-	it("ユーザーが追加指示を返したら user_feedback を say し、guidance テキスト+画像ブロックを追加する", async () => {
-		const images = ["data:image/png;base64,abc123"]
-		const { deps, ask, say } = makeDeps({
-			limit: 3,
-			count: 5,
-			askResult: { response: "messageResponse", text: "do better", images },
-		})
+	it.each([5, 6])("count が %i（上限 5 以上）なら、利用者に聞かずに知らせを足し、画面にも出す", async (count) => {
+		const { deps, tracker, say, ask } = makeDeps({ limit: 5, count })
+		const content = toolResult("previous result")
 
-		const result = await checkMistakeLimit(deps as never)
+		const result = await checkMistakeLimit(deps as never, content)
 
-		expect(ask).toHaveBeenCalledTimes(1)
-		expect(say).toHaveBeenCalledWith("user_feedback", "do better", images)
-		expect(result.fired).toBe(true)
-		expect(result.additionalContent).toHaveLength(2)
-		expect(result.additionalContent[0]).toMatchObject({ type: "text" })
-		expect((result.additionalContent[0] as { text: string }).text).toContain("do better")
-		expect((result.additionalContent[0] as { text: string }).text).toContain("guidance")
-		expect(result.additionalContent[1]).toMatchObject({ type: "image" })
-	})
-
-	it("text/images が無い応答でも user_feedback には空文字を渡し、画像ブロックは付かない", async () => {
-		const { deps, say } = makeDeps({
-			limit: 3,
-			count: 3,
-			askResult: { response: "messageResponse" },
-		})
-
-		const result = await checkMistakeLimit(deps as never)
-
-		expect(say).toHaveBeenCalledWith("user_feedback", "", undefined)
-		expect(result.fired).toBe(true)
-		expect(result.additionalContent).toHaveLength(1)
-		expect(result.additionalContent[0]).toMatchObject({ type: "text" })
+		expect(result).toEqual({ action: "notice" })
+		expect(ask).not.toHaveBeenCalled()
+		expect(say).toHaveBeenCalledExactlyOnceWith(
+			"mistake_recovery",
+			JSON.stringify({ count, failures: [READ_FAILURE, NO_TOOL, NO_ARGS] }),
+		)
+		const text = resultText(content)
+		expect(text.startsWith("previous result\n\n[Recovery notice]")).toBe(true)
+		expect(text).toContain(`Your last ${count} actions failed in a row.`)
+		expect(text).toContain(`1. read_file {"path":""} -> Missing value for required parameter 'path'.`)
+		expect(text).toContain("2. (no tool call) -> The response did not call any tool.")
+		expect(text).toContain("3. no_such_tool -> Unknown tool.")
+		// 回数と中身は数え直す。何回送っても止めない。
+		expect(tracker.count).toBe(0)
+		expect(tracker.recent).toEqual([])
 	})
 })

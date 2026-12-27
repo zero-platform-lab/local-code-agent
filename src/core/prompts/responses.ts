@@ -69,6 +69,29 @@ Otherwise, if you have not completed the task and do not need additional informa
 		}),
 
 	/**
+	 * 連続ミスの上限に達したときの立て直しの知らせ（FR-LOOP-09）。直近の失敗を具体的に並べ、
+	 * 同じやり方で再試行する前に原因を調べさせる。利用者には確認を出さない。
+	 */
+	mistakeRecovery: (count: number, failures: readonly { tool?: string; args?: string; error: string }[]) => {
+		const lines = failures.map((f, i) => {
+			const call = f.tool ? `${f.tool}${f.args ? ` ${f.args}` : ""}` : "(no tool call)"
+			return `${i + 1}. ${call} -> ${f.error}`
+		})
+		const listed = lines.length > 0 ? `Recent failures (oldest first):\n${lines.join("\n")}` : ""
+		return [
+			`[Recovery notice] Your last ${count} actions failed in a row. Do not retry the same way.`,
+			listed,
+			"Before your next action, find the cause:",
+			"- Re-read the definition of the tool you are calling, and pass every required parameter with the exact name and type it defines.",
+			"- Re-read the task and your recent results, and check that this step still makes sense.",
+			"- If the same approach keeps failing, choose a different tool or approach. If the task cannot be done as specified, explain why with attempt_completion.",
+			"(This is an automated message from the system, not from the user.)",
+		]
+			.filter(Boolean)
+			.join("\n")
+	},
+
+	/**
 	 * 進んでいない繰り返しの知らせ。道具の結果の末尾に足す（FR-LOOP-10b）。
 	 * `replan` 以降は、この作業で書き換えたファイルを挙げて、済んだことを思い出させる。
 	 */

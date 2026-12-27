@@ -451,6 +451,12 @@
 		"replan": "{{tool}} returned the same result {{count}} times while the files were unchanged. Told the model to stop and re-plan.",
 		"stop": "{{tool}} returned the same result {{count}} times while the files were unchanged, and the model did not change its approach."
 	},
+	"mistakeRecovery": {
+		"title": "Errors in a row: the agent is finding the cause",
+		"message": "{{count}} tool calls failed in a row. The agent was told not to retry the same way, and to check the tool definition, the required parameters and the task before its next step. The task continues.",
+		"recent": "Recent failures:",
+		"noTool": "(a response without a tool call)"
+	},
 	"tooManyTools": {
 		"title": "Too many tools enabled",
 		"toolsPart_one": "{{count}} tool",

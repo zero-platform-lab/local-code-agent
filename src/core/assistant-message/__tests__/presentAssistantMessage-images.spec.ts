@@ -2,6 +2,7 @@
 
 import { describe, it, expect, beforeEach, vi } from "vitest"
 import { presentAssistantMessage } from "../presentAssistantMessage"
+import { MistakeTracker } from "../../task/MistakeTracker"
 
 // Mock dependencies
 
@@ -25,7 +26,7 @@ describe("presentAssistantMessage - Image Handling in Native Tool Calling", () =
 				didAlreadyUseTool: false,
 				didToolFailInCurrentTurn: false,
 			} as any,
-			mistakeTracker: { count: 0 } as any,
+			mistakeTracker: new MistakeTracker(5),
 			api: {
 				getModel: () => ({ id: "test-model", info: {} }),
 			},

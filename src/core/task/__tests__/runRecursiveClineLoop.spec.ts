@@ -36,7 +36,7 @@ function makeDeps(hostOverrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
 	vi.clearAllMocks()
-	mockedCheckMistake.mockResolvedValue({ additionalContent: [], fired: false } as never)
+	mockedCheckMistake.mockResolvedValue({ action: "none" } as never)
 	mockedPrepare.mockResolvedValue({ lastApiReqIndex: 0 } as never)
 	mockedRunOne.mockResolvedValue({ action: "break" } as never)
 })
@@ -99,6 +99,15 @@ describe("runRecursiveClineLoop", () => {
 		expect((mockedRunOne.mock.calls[1][1] as { currentRetryAttempt: number }).currentRetryAttempt).toBe(0)
 	})
 
+	it("次の要求を持たない continue は、スタックが尽きて false を返す", async () => {
+		mockedRunOne.mockResolvedValue({ action: "continue" } as never)
+
+		const result = await runRecursiveClineLoop(makeDeps(), [], false)
+
+		expect(result).toBe(false)
+		expect(mockedRunOne).toHaveBeenCalledTimes(1)
+	})
+
 	it("runOneRequest が throw したら true を返す（親がタスク終了する）", async () => {
 		mockedRunOne.mockRejectedValue(new Error("boom"))
 
@@ -107,24 +116,30 @@ describe("runRecursiveClineLoop", () => {
 		expect(result).toBe(true)
 	})
 
-	it("mistake limit が発火したら count を 0 にリセットする", async () => {
-		mockedCheckMistake.mockResolvedValue({ additionalContent: [], fired: true } as never)
-		const deps = makeDeps({ mistakeTracker: { count: 5, limit: 3 } })
-
-		await runRecursiveClineLoop(deps, [], false)
-
-		expect((deps as any).host.mistakeTracker.count).toBe(0)
-	})
-
-	it("mistake の additionalContent は当該リクエストの userContent に足される", async () => {
-		const extra = { type: "text", text: "mistake feedback" }
-		mockedCheckMistake.mockResolvedValue({ additionalContent: [extra], fired: false } as never)
+	it("連続ミスの判定には当該リクエストの userContent を渡し、足した知らせがそのまま送られる", async () => {
+		const notice = { type: "text", text: "[Recovery notice] ..." }
+		mockedCheckMistake.mockImplementation((async (_deps: unknown, content: unknown[]) => {
+			content.push(notice)
+			return { action: "notice" }
+		}) as never)
 
 		await runRecursiveClineLoop(makeDeps(), [{ type: "text", text: "orig" }] as never, false)
 
-		// prepareRequestCycle に渡る currentUserContent に追加分が含まれる
+		// prepareRequestCycle に渡る currentUserContent に、判定が足した知らせが含まれる
 		const secondArg = mockedPrepare.mock.calls[0][1] as { currentUserContent: unknown[] }
-		expect(secondArg.currentUserContent).toContainEqual(extra)
+		expect(secondArg.currentUserContent).toEqual([{ type: "text", text: "orig" }, notice])
+	})
+
+	it("連続ミスの判定に、host の say を渡す", async () => {
+		const say = vi.fn()
+		mockedCheckMistake.mockImplementation((async (deps: any) => {
+			await deps.say("mistake_recovery", "{}")
+			return { action: "notice" }
+		}) as never)
+
+		await runRecursiveClineLoop(makeDeps({ say }), [], false)
+
+		expect(say).toHaveBeenCalledWith("mistake_recovery", "{}")
 	})
 
 	it("要求ごとに待ち行列の入力を取り出し、この要求の userContent に足してから準備する", async () => {

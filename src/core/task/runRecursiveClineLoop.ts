@@ -1,5 +1,5 @@
 import type { ContentBlockParam } from "@openai-agent/types"
-import { checkMistakeLimit } from "./checkMistakeLimit"
+import { checkMistakeLimit, type CheckMistakeLimitStateHost } from "./checkMistakeLimit"
 import { prepareRequestCycle, type PrepareRequestCycleDeps, type PrepareRequestCycleHost } from "./prepareRequestCycle"
 import { runOneRequest, type RunOneRequestDeps, type RunOneRequestHost } from "./runOneRequest"
 import { takeUserInterjections, type TakeUserInterjectionsHost } from "./takeUserInterjections"
@@ -11,7 +11,7 @@ import { takeUserInterjections, type TakeUserInterjectionsHost } from "./takeUse
  *  1. abort check → throw（Task 側でも `[Agent#recursivelyMakeAgentRequests] task aborted`
  *     を投げる同じフォーマット）
  *  2. takeUserInterjections（作業中に利用者が送った入力を、この要求に足す）
- *  3. checkMistakeLimit + counter リセット
+ *  3. checkMistakeLimit（上限なら立て直しの知らせを足し、回数を 0 に戻す）
  *  4. prepareRequestCycle（rate limit → api_req_started → mention 展開 → mode 切替 →
  *     env_details → user message 登録 + placeholder 更新）
  *  5. runOneRequest（tokens → reset streaming state → closures → attemptApiRequest →
@@ -34,7 +34,7 @@ export type RunRecursiveClineLoopHost = PrepareRequestCycleHost &
 		abort: boolean
 		taskId: string
 		instanceId: string | number
-		mistakeTracker: { count: number; limit: number }
+		mistakeTracker: CheckMistakeLimitStateHost["mistakeTracker"]
 	}
 
 /**
@@ -66,17 +66,8 @@ export async function runRecursiveClineLoop(
 		// 作業中に利用者が送った入力を、この要求に足す（送り直しも含め、要求の境目ごとに渡す）。
 		await takeUserInterjections(host, currentItem)
 
-		const mistakeCheck = await checkMistakeLimit({
-			host,
-			ask: host.ask.bind(host),
-			say: host.say.bind(host),
-		})
-		if (mistakeCheck.additionalContent.length > 0) {
-			currentUserContent.push(...mistakeCheck.additionalContent)
-		}
-		if (mistakeCheck.fired) {
-			host.mistakeTracker.count = 0
-		}
+		// 連続ミスの上限に達していたら、利用者に聞かずに、立て直しの知らせをこの要求に足す。
+		await checkMistakeLimit({ host, say: (type, text) => host.say(type, text) }, currentUserContent)
 
 		// This build only ships the OpenAI Compatible provider (OpenAI protocol).
 		const apiProtocol = "openai" as const

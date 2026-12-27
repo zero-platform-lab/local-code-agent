@@ -59,14 +59,14 @@ describe("buildToolRepetitionNotice", () => {
 		expect(
 			buildToolRepetitionNotice(
 				{ name: "read_file", params: { path: "a.js" } },
-				{ level: "stop", count: 10 },
+				{ level: "stop", count: 20 },
 				result,
 				30,
 			),
 		).toEqual({
 			tool: "read_file",
 			level: "stop",
-			count: 10,
+			count: 20,
 			window: 30,
 			call: "read_file(path: a.js)",
 			result: `${"z".repeat(RESULT_EXCERPT_LENGTH)}…`,

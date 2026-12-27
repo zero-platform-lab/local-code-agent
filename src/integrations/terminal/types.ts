@@ -1,4 +1,5 @@
 import EventEmitter from "events"
+import type * as vscode from "vscode"
 
 export type AgentTerminalProvider = "vscode" | "execa"
 
@@ -37,6 +38,11 @@ export interface AgentTerminalProcess extends EventEmitter<AgentTerminalProcessE
 	hasUnretrievedOutput: () => boolean
 	getUnretrievedOutput: () => string
 	trimRetrievedOutput: () => void
+	/**
+	 * VS Code のターミナルで、このプロセスが `executeCommand` で始めた実行。始まりと終わりの
+	 * 事象は、この実行と同じときだけこのプロセスのものとして扱う。execa の実行には無い。
+	 */
+	shellExecution?: vscode.TerminalShellExecution
 }
 
 export type AgentTerminalProcessResultPromise = AgentTerminalProcess & Promise<void>

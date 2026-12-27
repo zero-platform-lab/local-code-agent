@@ -44,7 +44,7 @@ interface FakeTerminal {
 	busy: boolean
 	running: boolean
 	taskId?: string
-	process?: { isHot?: boolean; hasUnretrievedOutput?: () => boolean }
+	process?: { isHot?: boolean; hasUnretrievedOutput?: () => boolean; command?: string; shellExecution?: unknown }
 	terminal?: unknown
 	closed: boolean
 	cwd: string
@@ -328,6 +328,58 @@ describe("TerminalRegistry - シェル実行イベント", () => {
 		expect(terminal.busy).toBe(true)
 	})
 
+	it("コマンドが自分で始めた実行なら、そのストリームを渡して busy を立てる", async () => {
+		TerminalRegistry.initialize()
+		const terminal = makeVsce("/repo")
+		const event = startEvent(terminal.terminal, "sleep 100")
+		terminal.process = { command: "sleep 100", shellExecution: event.execution }
+
+		await state.handlers.start!(event)
+
+		expect(terminal.setActiveStream).toHaveBeenCalledExactlyOnceWith(event.stream)
+		expect(terminal.busy).toBe(true)
+	})
+
+	it("**コマンドの実行中に届いた別の実行は、ストリームを読まずに無視する**", async () => {
+		// VS Code はプロンプトに入力が残っていると判断すると、コマンドの前に自分で Ctrl+C を
+		// 送り、それが別の実行として先に届く。これをコマンドに紐付けると、その終わりで
+		// コマンドが終わったことになり、本物のコマンドは止める操作も届かないまま残っていた。
+		TerminalRegistry.initialize()
+		const terminal = makeVsce("/repo")
+		const own = startEvent(terminal.terminal, "sleep 100")
+		terminal.process = { command: "sleep 100", shellExecution: own.execution }
+		const stray = startEvent(terminal.terminal, "$ ^C")
+
+		await state.handlers.start!(stray)
+
+		expect(stray.execution.read).not.toHaveBeenCalled()
+		expect(terminal.setActiveStream).not.toHaveBeenCalled()
+		expect(terminal.busy).toBe(false)
+		expect(infoSpy).toHaveBeenCalledWith(
+			"[TerminalRegistry] Ignoring a shell execution that is not the agent's command:",
+			{ terminalId: terminal.id, command: "$ ^C", agentCommand: "sleep 100" },
+		)
+
+		// 後から届く自分の実行は、これまでどおり紐付く。
+		await state.handlers.start!(own)
+
+		expect(terminal.setActiveStream).toHaveBeenCalledExactlyOnceWith(own.stream)
+		expect(terminal.busy).toBe(true)
+	})
+
+	it("**コマンドがまだ実行を始めていない間に届いた実行も、コマンドのものにしない**", async () => {
+		// シェル統合の準備を待っている間（executeCommand の前）に、利用者が打ったコマンド。
+		TerminalRegistry.initialize()
+		const terminal = makeVsce("/repo")
+		terminal.process = { command: "npm test" }
+		const userCommand = startEvent(terminal.terminal, "ls")
+
+		await state.handlers.start!(userCommand)
+
+		expect(userCommand.execution.read).not.toHaveBeenCalled()
+		expect(terminal.setActiveStream).not.toHaveBeenCalled()
+	})
+
 	it("台帳に無いターミナルの開始イベントは記録だけして無視する", async () => {
 		TerminalRegistry.initialize()
 		const terminal = makeVsce("/repo")
@@ -342,8 +394,8 @@ describe("TerminalRegistry - シェル実行イベント", () => {
 		)
 	})
 
-	function endEvent(terminal: unknown, exitCode: number | undefined = 0) {
-		return { terminal, exitCode, execution: { commandLine: { value: "ls" } } }
+	function endEvent(terminal: unknown, exitCode: number | undefined = 0, command = "ls") {
+		return { terminal, exitCode, execution: { commandLine: { value: command } } }
 	}
 
 	it("終了イベントで exitDetails を通知し、busy を落とす", async () => {
@@ -351,13 +403,48 @@ describe("TerminalRegistry - シェル実行イベント", () => {
 		const terminal = makeVsce("/repo")
 		terminal.running = true
 		terminal.busy = true
-		terminal.process = { isHot: false }
+		const event = endEvent(terminal.terminal, 3)
+		terminal.process = { isHot: false, shellExecution: event.execution }
 
-		await state.handlers.end!(endEvent(terminal.terminal, 3))
+		await state.handlers.end!(event)
 
 		expect(interpretExitCode).toHaveBeenCalledWith(3)
 		expect(terminal.shellExecutionComplete).toHaveBeenCalledExactlyOnceWith({ exitCode: 3 } as ExitCodeDetails)
 		expect(terminal.busy).toBe(false)
+	})
+
+	it("**コマンドの実行中に別の実行が終わっても、コマンドを終わらせず busy も落とさない**", async () => {
+		TerminalRegistry.initialize()
+		const terminal = makeVsce("/repo")
+		terminal.running = true
+		terminal.busy = true
+		const own = endEvent(terminal.terminal, 0, "sleep 100")
+		terminal.process = { command: "sleep 100", shellExecution: own.execution }
+
+		await state.handlers.end!(endEvent(terminal.terminal, 130, "$ ^C"))
+
+		expect(terminal.shellExecutionComplete).not.toHaveBeenCalled()
+		expect(terminal.busy).toBe(true)
+
+		// 自分の実行の終わりは、これまでどおりコマンドを終わらせる。
+		await state.handlers.end!(own)
+
+		expect(terminal.shellExecutionComplete).toHaveBeenCalledExactlyOnceWith({ exitCode: 0 } as ExitCodeDetails)
+		expect(terminal.busy).toBe(false)
+	})
+
+	it("**コマンドがまだ紐付いていない間に別の実行が終わっても、busy を落とさない**", async () => {
+		// 落とすと、コマンドの待っているターミナルを別のタスクが空きとして掴む。
+		TerminalRegistry.initialize()
+		const terminal = makeVsce("/repo")
+		terminal.running = false
+		terminal.busy = true
+		terminal.process = { command: "npm test" }
+
+		await state.handlers.end!(endEvent(terminal.terminal, 130, "$ ^C"))
+
+		expect(terminal.busy).toBe(true)
+		expect(terminal.shellExecutionComplete).not.toHaveBeenCalled()
 	})
 
 	it("台帳に無いターミナルの終了イベントは記録だけして戻る", async () => {
@@ -377,9 +464,10 @@ describe("TerminalRegistry - シェル実行イベント", () => {
 		const terminal = makeVsce("/repo")
 		terminal.running = false
 		terminal.busy = true
-		terminal.process = { command: "npm test" } as never
+		const event = endEvent(terminal.terminal, 0)
+		terminal.process = { command: "npm test", shellExecution: event.execution }
 
-		await state.handlers.end!(endEvent(terminal.terminal, 0))
+		await state.handlers.end!(event)
 
 		expect(terminal.busy).toBe(false)
 		expect(terminal.shellExecutionComplete).not.toHaveBeenCalled()

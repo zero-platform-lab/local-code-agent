@@ -129,6 +129,9 @@ OpenAI の SDK を経由したリクエストでは、中断の要求が下層�
   終わらなければシェルの子孫のプロセスを強制終了する（`killDescendants`）。さらに
   3 秒たっても終わらなければ、待つのをやめる。Ctrl+C を無視するコマンド（`less`、
   SIGINT を捕まえるプログラム）があるためである。シェル自身は止めない。
+  止める対象は、コマンドが始めた実行に限る。同じターミナルで別の実行（VS Code がコマンドの
+  前に送る Ctrl+C など）を受け取ると、停止の前にコマンドが終わったことになり、止める操作が
+  届かない（[command-execution.md](command-execution.md)）。
 - **シェル統合を使わない経路（既定）では、シェルの子孫を止めてからシェルを止める。**
   コマンドは execa がシェル（`getShell` が決めるもの。[command-execution.md](command-execution.md)）の子として起動する。子孫の探し方は
   `killDescendants` を使い、`ps-tree` は使わない。`ps-tree` は Windows で `wmic` に頼り、

@@ -34,6 +34,14 @@ VS Code のシェル統合を使うと、コマンドの開始と終了、およ
 シェル統合の待機と、コマンドを発行するまでの遅延は、いずれも設定で変えられる。
 どちらも環境ごとの差を吸収するためにある。
 
+**開始と終了の事象は、コマンドが始めた実行のものだけを受け取る。** VS Code のターミナルでは、
+コマンドの前後に別の実行が始まることがある。VS Code はプロンプトに入力が残っていると
+判断すると、コマンドの前に自分で Ctrl+C を送り、それが 1 つの実行として届く。利用者がターミナルに打ったコマンドも
+届く。以前はターミナルで次に始まった実行をコマンドのものと見なしていた。別の実行の終わりで
+コマンドが終わったことになり、本物のコマンドは紐付かないまま動き続け、停止の操作も届かなかった。
+いまは `executeCommand` が返した実行（`TerminalProcess.shellExecution`）と同じ実行だけを
+受け取り、ほかは記録して捨てる（`TerminalRegistry` の `isOtherExecution`）。
+
 ### シェルの状態が引き継がれるかは、実行の経路で決まる
 
 設定の「インラインターミナルを使用」（既定はオン）で、コマンドを実行する経路を選ぶ。
@@ -136,19 +144,20 @@ VS Code の既定のシェル（`src/utils/shell.ts` の `getShell`）を使う�
 
 ## 確かめ方
 
-| 何を                                | どこで                                                             |
-| ----------------------------------- | ------------------------------------------------------------------ |
-| 実行と出力の取得                    | `src/integrations/terminal/__tests__/TerminalProcess.spec.ts`      |
-| シェル統合を使わない経路            | `src/integrations/terminal/__tests__/ExecaTerminalProcess.spec.ts` |
-| シェルの種類ごとの起動の形          | `src/integrations/terminal/__tests__/shellInvocation.spec.ts`      |
-| バックグラウンドで動かすこと        | `src/core/tools/__tests__/ExecuteCommandTool.invariants.spec.ts`   |
-| 画面の停止ボタンで止めること        | `src/core/webview/__tests__/settingsMessageHandlers.spec.ts`       |
-| VS Code の既定のシェルを使うこと    | `src/utils/__tests__/shell.spec.ts`                                |
-| ターミナルを使い続けること          | `src/core/tools/__tests__/ExecuteCommandTool.invariants.spec.ts`   |
-| プロンプトの書き分け                | `src/core/prompts/__tests__/sections.spec.ts`                      |
-| 使うシェルの指定                    | `src/core/webview/__tests__/initializeWebview.config.spec.ts`      |
-| 出力が会話へ戻ること                | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                   |
-| 非ゼロの終了コードが LLM へ戻ること | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                  |
+| 何を                                | どこで                                                                    |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| 実行と出力の取得                    | `src/integrations/terminal/__tests__/TerminalProcess.spec.ts`             |
+| 別の実行を受け取らないこと          | `src/integrations/terminal/__tests__/TerminalRegistry.invariants.spec.ts` |
+| シェル統合を使わない経路            | `src/integrations/terminal/__tests__/ExecaTerminalProcess.spec.ts`        |
+| シェルの種類ごとの起動の形          | `src/integrations/terminal/__tests__/shellInvocation.spec.ts`             |
+| バックグラウンドで動かすこと        | `src/core/tools/__tests__/ExecuteCommandTool.invariants.spec.ts`          |
+| 画面の停止ボタンで止めること        | `src/core/webview/__tests__/settingsMessageHandlers.spec.ts`              |
+| VS Code の既定のシェルを使うこと    | `src/utils/__tests__/shell.spec.ts`                                       |
+| ターミナルを使い続けること          | `src/core/tools/__tests__/ExecuteCommandTool.invariants.spec.ts`          |
+| プロンプトの書き分け                | `src/core/prompts/__tests__/sections.spec.ts`                             |
+| 使うシェルの指定                    | `src/core/webview/__tests__/initializeWebview.config.spec.ts`             |
+| 出力が会話へ戻ること                | `apps/vscode-e2e/src/suite/tool-effects.test.ts`                          |
+| 非ゼロの終了コードが LLM へ戻ること | `apps/vscode-e2e/src/suite/failure-paths.test.ts`                         |
 
 ## できていないこと
 

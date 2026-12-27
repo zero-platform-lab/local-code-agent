@@ -25,6 +25,15 @@ export class TerminalProcess extends BaseTerminalProcess {
 	private terminalRef: WeakRef<TerminalProcessOwner>
 	private aborting = false
 
+	/**
+	 * `executeCommand` が返した実行。同じターミナルでは、このコマンドの前後に別の実行が
+	 * 始まることがある。VS Code はプロンプトに入力が残っていると判断すると、コマンドの前に
+	 * 自分で Ctrl+C を送り、それが 1 つの実行として届く。利用者が打ったコマンドも届く。
+	 * 「次に始まった実行」を自分のものと見なすと、別の実行の終わりでこのコマンドが終わった
+	 * ことになり、本物のコマンドは紐付かないまま動き続けて、止める操作も届かない。
+	 */
+	public shellExecution?: vscode.TerminalShellExecution
+
 	constructor(terminal: TerminalProcessOwner) {
 		super()
 
@@ -130,9 +139,9 @@ export class TerminalProcess extends BaseTerminalProcess {
 				commandToExecute += ` ; start-sleep -milliseconds ${BaseTerminal.getCommandDelay()}`
 			}
 
-			terminal.shellIntegration.executeCommand(commandToExecute)
+			this.shellExecution = terminal.shellIntegration.executeCommand(commandToExecute)
 		} else {
-			terminal.shellIntegration.executeCommand(command)
+			this.shellExecution = terminal.shellIntegration.executeCommand(command)
 		}
 
 		this.isHot = true

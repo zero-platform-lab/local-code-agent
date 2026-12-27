@@ -117,12 +117,13 @@ async function testCmdCommand(
 			;({ stream, exitCode } = createCmdCommandStream(command))
 		}
 
-		// Configure the mock terminal to return our stream
-		mockTerminal.shellIntegration.executeCommand.mockImplementation(() => {
-			return {
-				read: vi.fn().mockReturnValue(stream),
-			}
-		})
+		// Configure the mock terminal to return our stream. VS Code の開始と終了の事象は、
+		// executeCommand が返したものと同じ実行を運ぶ。拡張はそれ以外の実行を受け取らない。
+		const execution = {
+			commandLine: { value: command },
+			read: vi.fn().mockReturnValue(stream),
+		}
+		mockTerminal.shellIntegration.executeCommand.mockImplementation(() => execution)
 
 		// Set up event listeners to capture output
 		let capturedOutput = ""
@@ -156,10 +157,7 @@ async function testCmdCommand(
 		if (eventHandlers.startTerminalShellExecution) {
 			eventHandlers.startTerminalShellExecution({
 				terminal: mockTerminal,
-				execution: {
-					commandLine: { value: command },
-					read: () => stream,
-				},
+				execution,
 			})
 		}
 
@@ -185,6 +183,7 @@ async function testCmdCommand(
 		if (eventHandlers.endTerminalShellExecution) {
 			eventHandlers.endTerminalShellExecution({
 				terminal: mockTerminal,
+				execution,
 				exitCode: exitCode,
 			})
 		}

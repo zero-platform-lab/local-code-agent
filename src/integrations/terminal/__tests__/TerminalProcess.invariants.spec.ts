@@ -127,10 +127,13 @@ describe("TerminalProcess - PowerShell の回避策コマンド", () => {
 		setPlatform("win32")
 		configState.windows = "PowerShell Integrated Console"
 		BaseTerminal.setCommandDelay(120)
-		const executeCommand = vi.fn()
+		const execution = { commandLine: { value: "Get-ChildItem" } }
+		const executeCommand = vi.fn((_commandLine: string) => execution)
 		const { proc } = makeProcess({ executeCommand })
 
 		const p = proc.run("Get-ChildItem")
+		// 始まりの事象を自分のものと見分けるため、返された実行を持つ。
+		expect(proc.shellExecution).toBe(execution)
 		proc.emit("stream_available", streamOf(["\x1b]633;C\x07", "out\n", "\x1b]633;D\x07"]))
 		proc.emit("shell_execution_complete", { exitCode: 0 })
 		await p
@@ -145,10 +148,12 @@ describe("TerminalProcess - PowerShell の回避策コマンド", () => {
 		setPlatform("win32")
 		configState.windows = null
 		BaseTerminal.setCommandDelay(0)
-		const executeCommand = vi.fn()
+		const execution = { commandLine: { value: "echo hi" } }
+		const executeCommand = vi.fn((_commandLine: string) => execution)
 		const { proc } = makeProcess({ executeCommand })
 
 		const p = proc.run("echo hi")
+		expect(proc.shellExecution).toBe(execution)
 		proc.emit("stream_available", streamOf(["\x1b]633;C\x07", "hi\n", "\x1b]633;D\x07"]))
 		proc.emit("shell_execution_complete", { exitCode: 0 })
 		await p
@@ -178,6 +183,24 @@ describe("TerminalProcess - 出力開始マーカーが来ないまま終了", (
 		expect(noShell).toHaveBeenCalled()
 		expect(outputs.some((o) => (o ?? "").includes("VSCE shell integration markers not found"))).toBe(true)
 		consoleError.mockRestore()
+	})
+})
+
+// --- D マーカー無しで終了 ----------------------------------------------------
+
+describe("TerminalProcess - 終了マーカーが来ないまま終了", () => {
+	it("D マーカーが無ければ、C マーカーの後の出力を削らずに完了する（VS Code bug#237208）", async () => {
+		const { proc } = makeProcess()
+
+		const outputs: (string | undefined)[] = []
+		proc.on("completed", (o) => outputs.push(o))
+
+		const p = proc.run("echo hi")
+		proc.emit("stream_available", streamOf(["\x1b]633;C\x07", "line 1\n", "line 2"]))
+		proc.emit("shell_execution_complete", { exitCode: 0 })
+		await p
+
+		expect(outputs).toEqual(["line 1\nline 2"])
 	})
 })
 

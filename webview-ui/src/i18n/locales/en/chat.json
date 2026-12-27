@@ -449,7 +449,8 @@
 		"title": "Repeated call without progress",
 		"nudge": "{{tool}} returned the same result {{count}} times while the files were unchanged. Told the model to try a different step.",
 		"replan": "{{tool}} returned the same result {{count}} times while the files were unchanged. Told the model to stop and re-plan.",
-		"stop": "{{tool}} returned the same result {{count}} times while the files were unchanged, and the model did not change its approach."
+		"stop": "{{tool}} returned the same result {{count}} times while the files were unchanged, and the model did not change its approach.",
+		"detail": "Call: {{call}}\nCount: {{count}} times in the last {{window}} calls\nStart of the result: {{result}}"
 	},
 	"tooManyTools": {
 		"title": "Too many tools enabled",

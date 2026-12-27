@@ -1,5 +1,5 @@
 import type { ToolUse } from "../../../shared/tools"
-import { ToolRepetitionDetector } from "../../tools/ToolRepetitionDetector"
+import { REPETITION_THRESHOLDS, ToolRepetitionDetector } from "../../tools/ToolRepetitionDetector"
 import { Task } from "../Task"
 import { AskState } from "../AskState"
 
@@ -125,8 +125,8 @@ describe("Task.ask の応答と繰り返しの判定", () => {
 		;(task as any).emit = vi.fn()
 		;(task as any).providerRef = { deref: () => undefined }
 
-		// 同じ呼び出しが同じ結果を 6 回返したことにする。次の 7 回目が止める段階に当たる
-		for (let i = 0; i < 6; i++) {
+		// 同じ呼び出しが同じ結果を、止める回数の 1 つ前まで返したことにする。次の 1 回が止める段階に当たる
+		for (let i = 0; i < REPETITION_THRESHOLDS.stop - 1; i++) {
 			expect(task.toolRepetitionDetector.record(tool, "same").level).not.toBe("stop")
 		}
 		return task

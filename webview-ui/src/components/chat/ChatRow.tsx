@@ -16,6 +16,7 @@ import type {
 import { Mode } from "@agent/modes"
 
 import { COMMAND_OUTPUT_STRING } from "@agent/combineCommandSequences"
+import type { ToolRepetitionNotice } from "@agent/toolRepetitionNotice"
 import { safeJsonParse } from "@agent/core"
 
 import { useExtensionState } from "@src/context/ExtensionStateContext"
@@ -1465,19 +1466,21 @@ export const ChatRowContent = ({
 				}
 				case "tool_repetition": {
 					// 進んでいない繰り返しを見つけて、モデルに立て直しを促した知らせ（FR-LOOP-10c）。
-					const notice = safeJsonParse<{ tool: string; count: number; level: "nudge" | "replan" | "stop" }>(
-						message.text,
-					)
+					// 何を繰り返して何が返っていたかも出す。止めて聞くとき、利用者が原因を読めるように。
+					const notice = safeJsonParse<ToolRepetitionNotice>(message.text)
 					if (!notice) return null
-					return (
-						<WarningRow
-							title={t("chat:toolRepetition.title")}
-							message={t(`chat:toolRepetition.${notice.level}`, {
-								tool: notice.tool,
-								count: notice.count,
-							})}
-						/>
-					)
+					const summary = t(`chat:toolRepetition.${notice.level}`, { tool: notice.tool, count: notice.count })
+					// 原因を載せる前の記録（呼び出しの要約が無い）は、段階の文だけを出す。
+					const detail =
+						notice.call === undefined
+							? ""
+							: `\n\n${t("chat:toolRepetition.detail", {
+									call: notice.call,
+									count: notice.count,
+									window: notice.window,
+									result: notice.result,
+								})}`
+					return <WarningRow title={t("chat:toolRepetition.title")} message={`${summary}${detail}`} />
 				}
 				default:
 					return (

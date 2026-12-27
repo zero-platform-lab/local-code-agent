@@ -976,7 +976,7 @@ describe("ChatRow wiring", () => {
 		it("shows the repeated call, its count in the window and the start of the result", () => {
 			const notice = buildToolRepetitionNotice(
 				{ name: "read_file", params: { path: "src/a.js" } },
-				{ level: "stop", count: 20 },
+				{ level: "stop", count: 10 },
 				"same body",
 				30,
 			)
@@ -984,8 +984,8 @@ describe("ChatRow wiring", () => {
 
 			expect(screen.getByTestId("warning-row")).toHaveTextContent(
 				// 段階の文と原因の間は空行（toHaveTextContent は空白を 1 つにまとめて比べる）。
-				`chat:toolRepetition.stop:{"tool":"read_file","count":20} ` +
-					`chat:toolRepetition.detail:{"call":"read_file(path: src/a.js)","count":20,"window":30,"result":"same body"}`,
+				`chat:toolRepetition.stop:{"tool":"read_file","count":10} ` +
+					`chat:toolRepetition.detail:{"call":"read_file(path: src/a.js)","count":10,"window":30,"result":"same body"}`,
 			)
 		})
 

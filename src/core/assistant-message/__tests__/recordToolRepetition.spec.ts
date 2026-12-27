@@ -124,15 +124,15 @@ describe("recordToolRepetition", () => {
 		expect(host.ask).not.toHaveBeenCalled()
 	})
 
-	it("20 回目は、原因を示して利用者に聞き、言葉が返れば次の要求に足す", async () => {
+	it("10 回目は、原因を示して利用者に聞き、言葉が返れば次の要求に足す", async () => {
 		const host = makeHost({ response: "messageResponse", text: "try X", images: ["data:image/png;base64,AA"] })
-		await repeat(host, 19)
+		await repeat(host, 9)
 		expect(host.ask).not.toHaveBeenCalled()
-		await run(host, read, "body", undefined, "c20")
+		await run(host, read, "body", undefined, "c10")
 
 		expect(host.ask).toHaveBeenCalledWith(
 			"mistake_limit_reached",
-			`tools:toolRepetitionLimitReached(${JSON.stringify(cause(20))})`,
+			`tools:toolRepetitionLimitReached(${JSON.stringify(cause(10))})`,
 		)
 		expect(host.say).toHaveBeenCalledWith("user_feedback", "try X", ["data:image/png;base64,AA"])
 		expect(host.stream.userMessageContent.slice(-2)).toEqual([
@@ -142,24 +142,24 @@ describe("recordToolRepetition", () => {
 		expect(host.abortTask).not.toHaveBeenCalled()
 	})
 
-	it("20 回目で利用者が続行を選んだら、言葉は足さない", async () => {
+	it("10 回目で利用者が続行を選んだら、言葉は足さない", async () => {
 		const host = makeHost()
-		const twentieth = await repeat(host, 20)
+		const tenth = await repeat(host, 10)
 
 		expect(host.ask).toHaveBeenCalledTimes(1)
-		expect(host.stream.userMessageContent.at(-1)).toBe(twentieth)
-		expect(twentieth.content).toContain(formatResponse.toolRepetition("stop", 20, []))
+		expect(host.stream.userMessageContent.at(-1)).toBe(tenth)
+		expect(tenth.content).toContain(formatResponse.toolRepetition("stop", 10, []))
 	})
 
-	it("自動操縦の 20 回目は、聞かずに原因を出して作業を終える", async () => {
+	it("自動操縦の 10 回目は、聞かずに原因を出して作業を終える", async () => {
 		const host = makeHost()
 		const options = { writesFiles: false, autopilot: true }
-		await repeat(host, 19, options)
+		await repeat(host, 9, options)
 		expect(host.abortTask).not.toHaveBeenCalled()
-		await run(host, read, "body", options, "c20")
+		await run(host, read, "body", options, "c10")
 
 		expect(host.ask).not.toHaveBeenCalled()
-		expect(host.say).toHaveBeenCalledWith("error", `tools:toolRepetitionStopped(${JSON.stringify(cause(20))})`)
+		expect(host.say).toHaveBeenCalledWith("error", `tools:toolRepetitionStopped(${JSON.stringify(cause(10))})`)
 		expect(host.abortTask).toHaveBeenCalledTimes(1)
 	})
 

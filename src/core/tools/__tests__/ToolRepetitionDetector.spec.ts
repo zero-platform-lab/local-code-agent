@@ -16,13 +16,19 @@ function levels(detector: ToolRepetitionDetector, n: number, tool = call("read_f
 }
 
 describe("ToolRepetitionDetector", () => {
-	// 各段階の 1 つ前と当日を並べて確かめる（4→5、7→8、19→20）。
-	it("同じ呼び出しが同じ結果を返すたびに数え、5 回目で注意、8 回目で立て直し、20 回目で止める", () => {
-		expect(REPETITION_THRESHOLDS).toEqual({ nudge: 5, replan: 8, stop: 20 })
-		expect(levels(new ToolRepetitionDetector(), 21)).toEqual([
-			...Array(4).fill("none"),
-			...Array(3).fill("nudge"),
-			...Array(12).fill("replan"),
+	// 各段階の 1 つ前と当日を並べて確かめる（4→5、7→8、9→10）。
+	it("同じ呼び出しが同じ結果を返すたびに数え、5 回目で注意、8 回目で立て直し、10 回目で止める", () => {
+		expect(REPETITION_THRESHOLDS).toEqual({ nudge: 5, replan: 8, stop: 10 })
+		expect(levels(new ToolRepetitionDetector(), 11)).toEqual([
+			"none",
+			"none",
+			"none",
+			"none",
+			"nudge",
+			"nudge",
+			"nudge",
+			"replan",
+			"replan",
 			"stop",
 			"stop",
 		])
@@ -38,10 +44,10 @@ describe("ToolRepetitionDetector", () => {
 	it("結果が違えば、同じ呼び出しでも数えない", () => {
 		const detector = new ToolRepetitionDetector()
 		const tool = call("execute_command", { command: "npm test" })
-		// 止める回数（20）を超えて呼んでも、毎回 1 回目として数える。
-		const seen = Array.from({ length: 21 }, (_, i) => detector.record(tool, `run ${i}`))
-		expect(seen.map((v) => v.count)).toEqual(Array(21).fill(1))
-		expect(seen.map((v) => v.level)).toEqual(Array(21).fill("none"))
+		// 止める回数（10）を超えて呼んでも、毎回 1 回目として数える。
+		const seen = Array.from({ length: 11 }, (_, i) => detector.record(tool, `run ${i}`))
+		expect(seen.map((v) => v.count)).toEqual(Array(11).fill(1))
+		expect(seen.map((v) => v.level)).toEqual(Array(11).fill("none"))
 	})
 
 	it("引数が違えば数えない。引数のキーの順は問わない", () => {
@@ -72,40 +78,26 @@ describe("ToolRepetitionDetector", () => {
 		expect(seen).toEqual(["none", "none", "none", "none", "none", "none", "none", "none", "nudge", "nudge"])
 	})
 
-	// 停止を 20 回目にしたので、交互に回るループは窓（30 回）の中で 15 回にしか届かない。
-	// 止めず、知らせと立て直しまでにする（停止を減らすため、利用者が選んだ）。
-	it("交互のループは、いくら続いても止めず、立て直しまでにする", () => {
-		expect(REPETITION_WINDOW).toBe(30)
+	it("交互のループは、10 回目の組（19 回目の呼び出し）で止める", () => {
 		const detector = new ToolRepetitionDetector()
 		const a = call("read_file", { path: "a.js" })
 		const b = call("execute_command", { command: "npm test" })
-		const seen = Array.from({ length: 100 }, (_, i) => detector.record(i % 2 === 0 ? a : b, "same"))
-		expect(seen.map((v) => v.level)).not.toContain("stop")
-		expect(Math.max(...seen.map((v) => v.count))).toBe(15)
-		expect(seen.at(-1)?.level).toBe("replan")
+		const seen = Array.from({ length: 19 }, (_, i) => detector.record(i % 2 === 0 ? a : b, "same"))
+		expect(seen.at(-1)).toEqual({ level: "stop", count: 10 })
+		expect(seen.slice(0, -1).map((v) => v.level)).not.toContain("stop")
 	})
 
-	it("3 つで回るループも止めず、窓の中で 10 回に届いて立て直しを促す", () => {
+	// 窓を 30 にした根拠。3 つで回るループも、10 回目の組（28 回目の呼び出し）が窓に収まる。
+	it("3 つで回るループも、既定の窓の中で 10 回目に止める", () => {
+		expect(REPETITION_WINDOW).toBe(30)
 		const detector = new ToolRepetitionDetector()
 		const tools = [
 			call("read_file", { path: "a.js" }),
 			call("list_files", { path: "." }),
 			call("search_files", { regex: "x" }),
 		]
-		const seen = Array.from({ length: 100 }, (_, i) => detector.record(tools[i % 3], "same"))
-		expect(seen.map((v) => v.level)).not.toContain("stop")
-		expect(Math.max(...seen.map((v) => v.count))).toBe(10)
-		expect(seen.at(-1)?.level).toBe("replan")
-	})
-
-	// 停止に届くぎりぎりの形: A・A・B と回ると、窓の 30 回の中で A がちょうど 20 回になる。
-	it("別の呼び出しを挟んでも、窓の中で同じ組が 20 回出れば止める", () => {
-		const detector = new ToolRepetitionDetector()
-		const a = call("read_file", { path: "a.js" })
-		const b = call("execute_command", { command: "npm test" })
-		// A A B を 10 回分（A の 20 回目は 29 回目の呼び出し）。
-		const seen = Array.from({ length: 29 }, (_, i) => detector.record(i % 3 === 2 ? b : a, "same"))
-		expect(seen.at(-1)).toEqual({ level: "stop", count: 20 })
+		const seen = Array.from({ length: 28 }, (_, i) => detector.record(tools[i % 3], "same"))
+		expect(seen.at(-1)).toEqual({ level: "stop", count: 10 })
 		expect(seen.slice(0, -1).map((v) => v.level)).not.toContain("stop")
 	})
 
@@ -205,9 +197,14 @@ describe("ToolRepetitionDetector", () => {
 	})
 
 	it("連続ミスの上限が 0 以下（上限なし）なら止めず、立て直しまでにする", () => {
-		// 止める回数（20）を超えて呼ぶ。
-		expect(levels(new ToolRepetitionDetector(0), 21).slice(7)).toEqual(Array(14).fill("replan"))
-		expect(levels(new ToolRepetitionDetector(-1), 21).at(-1)).toBe("replan")
+		expect(levels(new ToolRepetitionDetector(0), 12).slice(7)).toEqual([
+			"replan",
+			"replan",
+			"replan",
+			"replan",
+			"replan",
+		])
+		expect(levels(new ToolRepetitionDetector(-1), 12).at(-1)).toBe("replan")
 	})
 
 	it("reset で回数を 0 に戻す。ファイルの状態は残す", () => {

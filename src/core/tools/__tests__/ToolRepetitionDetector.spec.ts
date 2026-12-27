@@ -4,7 +4,7 @@ import type { ToolName } from "@openai-agent/types"
 
 import type { ToolUse } from "../../../shared/tools"
 
-import { REPETITION_THRESHOLDS, ToolRepetitionDetector } from "../ToolRepetitionDetector"
+import { REPETITION_THRESHOLDS, REPETITION_WINDOW, ToolRepetitionDetector } from "../ToolRepetitionDetector"
 
 function call(name: string, params: Record<string, string> = {}, nativeArgs?: Record<string, unknown>): ToolUse {
 	return { type: "tool_use", name: name as ToolName, params, partial: false, nativeArgs } as ToolUse
@@ -16,11 +16,15 @@ function levels(detector: ToolRepetitionDetector, n: number, tool = call("read_f
 }
 
 describe("ToolRepetitionDetector", () => {
-	it("同じ呼び出しが同じ結果を返すたびに数え、3 回目で注意、5 回目で立て直し、7 回目で止める", () => {
-		expect(REPETITION_THRESHOLDS).toEqual({ nudge: 3, replan: 5, stop: 7 })
-		expect(levels(new ToolRepetitionDetector(), 8)).toEqual([
+	// 各段階の 1 つ前と当日を並べて確かめる（4→5、7→8、9→10）。
+	it("同じ呼び出しが同じ結果を返すたびに数え、5 回目で注意、8 回目で立て直し、10 回目で止める", () => {
+		expect(REPETITION_THRESHOLDS).toEqual({ nudge: 5, replan: 8, stop: 10 })
+		expect(levels(new ToolRepetitionDetector(), 11)).toEqual([
 			"none",
 			"none",
+			"none",
+			"none",
+			"nudge",
 			"nudge",
 			"nudge",
 			"replan",
@@ -32,20 +36,18 @@ describe("ToolRepetitionDetector", () => {
 
 	it("回数を返す", () => {
 		const detector = new ToolRepetitionDetector()
-		levels(detector, 2)
-		expect(detector.record(call("read_file", { path: "a.js" }), "r")).toEqual({ level: "nudge", count: 3 })
+		levels(detector, 4)
+		expect(detector.record(call("read_file", { path: "a.js" }), "r")).toEqual({ level: "nudge", count: 5 })
 	})
 
 	// 以前は結果を見ずに止めていた。ファイルが外で変わって結果が違えば、読み直しは正当である。
 	it("結果が違えば、同じ呼び出しでも数えない", () => {
 		const detector = new ToolRepetitionDetector()
 		const tool = call("execute_command", { command: "npm test" })
-		expect([1, 2, 3, 4].map((i) => detector.record(tool, `run ${i}`).level)).toEqual([
-			"none",
-			"none",
-			"none",
-			"none",
-		])
+		// 止める回数（10）を超えて呼んでも、毎回 1 回目として数える。
+		const seen = Array.from({ length: 11 }, (_, i) => detector.record(tool, `run ${i}`))
+		expect(seen.map((v) => v.count)).toEqual(Array(11).fill(1))
+		expect(seen.map((v) => v.level)).toEqual(Array(11).fill("none"))
 	})
 
 	it("引数が違えば数えない。引数のキーの順は問わない", () => {
@@ -72,8 +74,68 @@ describe("ToolRepetitionDetector", () => {
 		const detector = new ToolRepetitionDetector()
 		const a = call("read_file", { path: "a.js" })
 		const b = call("execute_command", { command: "npm test" })
-		const seen = [a, b, a, b, a, b].map((tool) => detector.record(tool, "same").level)
-		expect(seen).toEqual(["none", "none", "none", "none", "nudge", "nudge"])
+		const seen = [a, b, a, b, a, b, a, b, a, b].map((tool) => detector.record(tool, "same").level)
+		expect(seen).toEqual(["none", "none", "none", "none", "none", "none", "none", "none", "nudge", "nudge"])
+	})
+
+	it("交互のループは、10 回目の組（19 回目の呼び出し）で止める", () => {
+		const detector = new ToolRepetitionDetector()
+		const a = call("read_file", { path: "a.js" })
+		const b = call("execute_command", { command: "npm test" })
+		const seen = Array.from({ length: 19 }, (_, i) => detector.record(i % 2 === 0 ? a : b, "same"))
+		expect(seen.at(-1)).toEqual({ level: "stop", count: 10 })
+		expect(seen.slice(0, -1).map((v) => v.level)).not.toContain("stop")
+	})
+
+	// 窓を 30 にした根拠。3 つで回るループも、10 回目の組（28 回目の呼び出し）が窓に収まる。
+	it("3 つで回るループも、既定の窓の中で 10 回目に止める", () => {
+		expect(REPETITION_WINDOW).toBe(30)
+		const detector = new ToolRepetitionDetector()
+		const tools = [
+			call("read_file", { path: "a.js" }),
+			call("list_files", { path: "." }),
+			call("search_files", { regex: "x" }),
+		]
+		const seen = Array.from({ length: 28 }, (_, i) => detector.record(tools[i % 3], "same"))
+		expect(seen.at(-1)).toEqual({ level: "stop", count: 10 })
+		expect(seen.slice(0, -1).map((v) => v.level)).not.toContain("stop")
+	})
+
+	/** 同じ組 a の間に、毎回違う呼び出しを gap 個挟んで、a を times 回記録する。a の判定の並びを返す。 */
+	function spaced(detector: ToolRepetitionDetector, gap: number, times: number) {
+		const a = call("read_file", { path: "a.js" })
+		let other = 0
+		const seen = []
+		for (let i = 0; i < times; i++) {
+			if (i > 0)
+				for (let j = 0; j < gap; j++) detector.record(call("read_file", { path: `other${other++}.js` }), "x")
+			seen.push(detector.record(a, "same"))
+		}
+		return seen
+	}
+
+	// 自動操縦では人が答えず reset が呼ばれない。長い調べもので、時間をおいて同じファイルを
+	// 読み直すだけで作業を終えていた。
+	it("既定の窓（30 回）より離れて出た同じ組は数えず、何回出ても止めない", () => {
+		const seen = spaced(new ToolRepetitionDetector(), REPETITION_WINDOW - 1, 12)
+		expect(seen.map((v) => v.count)).toEqual(Array(12).fill(1))
+		expect(seen.map((v) => v.level)).toEqual(Array(12).fill("none"))
+	})
+
+	it("窓の境目: 前の同じ組が N 回目にあれば数え、N+1 回目なら数えない", () => {
+		// 前の a から数えて、今回の a が N 回目（間に N-2 個）なら、前の a は窓の中。
+		expect(spaced(new ToolRepetitionDetector(), REPETITION_WINDOW - 2, 2).at(-1)?.count).toBe(2)
+		// 今回の a が N+1 回目（間に N-1 個）なら、前の a は窓の外。
+		expect(spaced(new ToolRepetitionDetector(), REPETITION_WINDOW - 1, 2).at(-1)?.count).toBe(1)
+	})
+
+	it("窓の大きさは差し替えられる。窓から出た分だけ回数が減る", () => {
+		const detector = new ToolRepetitionDetector(3, 4)
+		const a = call("read_file", { path: "a.js" })
+		const b = call("read_file", { path: "b.js" })
+		// a a a b b: 5 回目の時点で窓は a a b b、a は 2 回。
+		const seen = [a, a, a, b, b, a].map((tool) => detector.record(tool, "r").count)
+		expect(seen).toEqual([1, 2, 3, 1, 2, 2])
 	})
 
 	it("ファイルを書き換えたら、それまでの回数は今の状態に当てはまらない", () => {
@@ -130,19 +192,25 @@ describe("ToolRepetitionDetector", () => {
 	// 利用者が答えたら reset で数え直すので、道具の種類で外す必要は無い。
 	it("質問の道具も、同じ結果が続けば数える", () => {
 		expect(
-			levels(new ToolRepetitionDetector(), 3, call("ask_followup_question", { question: "x" }), "error"),
-		).toEqual(["none", "none", "nudge"])
+			levels(new ToolRepetitionDetector(), 5, call("ask_followup_question", { question: "x" }), "error"),
+		).toEqual(["none", "none", "none", "none", "nudge"])
 	})
 
 	it("連続ミスの上限が 0 以下（上限なし）なら止めず、立て直しまでにする", () => {
-		expect(levels(new ToolRepetitionDetector(0), 8).slice(4)).toEqual(["replan", "replan", "replan", "replan"])
-		expect(levels(new ToolRepetitionDetector(-1), 8).at(-1)).toBe("replan")
+		expect(levels(new ToolRepetitionDetector(0), 12).slice(7)).toEqual([
+			"replan",
+			"replan",
+			"replan",
+			"replan",
+			"replan",
+		])
+		expect(levels(new ToolRepetitionDetector(-1), 12).at(-1)).toBe("replan")
 	})
 
 	it("reset で回数を 0 に戻す。ファイルの状態は残す", () => {
 		const detector = new ToolRepetitionDetector()
 		detector.noteFileState("a", "1")
-		levels(detector, 6)
+		levels(detector, 9)
 		detector.reset()
 		expect(detector.record(call("read_file", { path: "a.js" }), "r").count).toBe(1)
 		expect(detector.changedFiles()).toEqual(["a"])

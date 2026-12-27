@@ -8,6 +8,7 @@ import type { ClineMessage } from "@openai-agent/types"
 import { vscode } from "@src/utils/vscode"
 
 import ChatRow, { ChatRowContent } from "../ChatRow"
+import { buildToolRepetitionNotice } from "@agent/toolRepetitionNotice"
 
 vi.mock("@src/utils/vscode", () => ({ vscode: { postMessage: vi.fn() } }))
 
@@ -1010,6 +1011,23 @@ describe("ChatRow wiring", () => {
 			renderRow({ say: "mistake_recovery", text: "not json" })
 
 			expect(screen.queryByTestId("warning-row")).not.toBeInTheDocument()
+		})
+
+		// 継ぎ目: 拡張が送る知らせ（buildToolRepetitionNotice）をそのまま画面に渡し、原因が出ることを確かめる。
+		it("shows the repeated call, its count in the window and the start of the result", () => {
+			const notice = buildToolRepetitionNotice(
+				{ name: "read_file", params: { path: "src/a.js" } },
+				{ level: "stop", count: 10 },
+				"same body",
+				30,
+			)
+			renderRow({ say: "tool_repetition", text: JSON.stringify(notice) })
+
+			expect(screen.getByTestId("warning-row")).toHaveTextContent(
+				// 段階の文と原因の間は空行（toHaveTextContent は空白を 1 つにまとめて比べる）。
+				`chat:toolRepetition.stop:{"tool":"read_file","count":10} ` +
+					`chat:toolRepetition.detail:{"call":"read_file(path: src/a.js)","count":10,"window":30,"result":"same body"}`,
+			)
 		})
 
 		it("renders nothing for a repetition notice it cannot read", () => {

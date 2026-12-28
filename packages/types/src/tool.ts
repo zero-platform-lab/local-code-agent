@@ -55,7 +55,8 @@ export type ToolName = z.infer<typeof toolNamesSchema>
  * ToolUsage
  */
 
-export const toolUsageSchema = z.record(
+// zod 4 の z.record は列挙のキーをすべて必須にする。使ったツールだけを持つので partialRecord にする。
+export const toolUsageSchema = z.partialRecord(
 	toolNamesSchema,
 	z.object({
 		attempts: z.number(),

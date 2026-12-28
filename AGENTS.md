@@ -239,7 +239,10 @@
   を実行する（`--config auto` はメトリクス送信が必要。オフライン・プライベートな実行では明示的な
   ルールセットを使う）。
 - **依存の脆弱性**: `pnpm audit --prod`。ツリーの大半は推移的・ビルド専用で配布物には入らない。
-  実行時に関係するのは `shell-quote`（コマンド解析）と `simple-git`（checkpoints）。
+  実行時に関係するのは `shell-quote`（コマンド解析）と `simple-git`（checkpoints）。`pnpm ci:local` が毎回（`--fast` でも）実行し、1 件でも
+  あれば失敗にする。新しい脆弱性はコードを変えなくても公開されるため、`--strict` に限らない。
+  直すときは、直接の依存は版を上げ、推移的な依存は親を上げるか `pnpm.overrides` で修正版に固定する。
+  無視の設定（`auditConfig` の ignore など）で 0 件にしない。
 
 ## CI はローカル — GitHub Actions を復活させない
 
@@ -249,7 +252,7 @@ GitHub 上に CI は一切なく、品質ゲートは開発者のマシンで実
 - **`pnpm ci:local`** は、削除した `code-qa.yml` が実行していた 8 項目（install・i18n・knip・
   format・lint・check-types・lint:cycles・unit test）を約 2 分で実行する。`--fast` はテストを
   スキップし、**`--strict`** は `pnpm install --frozen-lockfile` を追加して `TURBO_FORCE=true` を
-  設定する。
+  設定する。これに加えて、依存の脆弱性（`pnpm audit --prod`）を毎回検査する。
 - **push 前は `--strict` を使う。**これがないと `lint` と `check-types` が 0 秒の `cache hit` で
   返り、実際には再検査されない — サマリ行にもそう表示される。
 - **削除したもの:** `.github/workflows/code-qa.yml` と `codeql.yml` は `3008d0d37` で、
@@ -262,7 +265,8 @@ GitHub 上に CI は一切なく、品質ゲートは開発者のマシンで実
 - `.github/actions/setup-node-pnpm` と `slack-notify` は現在未参照だが、ワークフローを復元する
   場合に備えて残している。
 - 留意すべき影響: Windows を検証するものが無くなった。依存・脆弱性の更新も自動 PR では届かない —
-  `pnpm audit --prod`（脆弱性）と `pnpm --filter openai-agent outdated openai undici socks`
+  脆弱性は `pnpm ci:local` の `audit (--prod)` が見つけて失敗にするが、直す作業は手で行う。
+  `pnpm --filter openai-agent outdated openai undici socks`
   （SDK・HTTP/proxy 層の追従。上流を見る必要はなく npm レジストリに直接聞く）は手動の作業になる。GitHub は Dependabot の**アラート**自体は引き続き
   報告する（2026-07-26 時点でデフォルトブランチに 5 件）。無くなったのは自動更新 PR だけである。
 

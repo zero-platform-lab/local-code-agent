@@ -76,7 +76,7 @@
 | 機能要件               | 419  | 同上                                                                  |
 | 非機能要件             | 54   | 同上                                                                  |
 | 機能仕様               | 20   | `docs/features/`                                                      |
-| 品質ゲートの段         | 10   | `scripts/ci-local.sh` の `run_step`（`--strict` の install を除く）   |
+| 品質ゲートの段         | 11   | `scripts/ci-local.sh` の `run_step`（`--strict` の install を除く）   |
 | ツール                 | 23   | `packages/types/src/tool.ts` の `toolNames`                           |
 | ツールグループ         | 5    | `src/shared/tools.ts` の `TOOL_GROUPS`                                |
 | 常時利用のツール       | 6    | `src/shared/tools.ts` の `ALWAYS_AVAILABLE_TOOLS`                     |

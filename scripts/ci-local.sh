@@ -11,7 +11,7 @@
 #   pnpm ci:local --fast      # unit test と e2e をスキップ
 #   pnpm ci:local --strict    # CI 等価に寄せる: lockfile 検証 + turbo キャッシュ無視
 #
-# 検査内容: i18n / knip / prettier / eslint / tsc / 循環依存 / 文書のずれ / unit test (+網羅率の床) / e2e(smoke)
+# 検査内容: 依存の脆弱性（pnpm audit --prod）/ i18n / knip / prettier / eslint / tsc / 循環依存 / 文書のずれ / unit test (+網羅率の床) / e2e(smoke)
 #
 # e2e(smoke) は apps/vscode-e2e の**全テスト**を回す（鍵が要るものは置かない方針）。
 # 単体テストでは決して捕まえられない層——
@@ -103,6 +103,11 @@ if [ $STRICT -eq 1 ]; then
   run_step "install (--frozen-lockfile)" $pnpm_cmd install --frozen-lockfile
 fi
 
+# 依存の脆弱性。配布物に入る依存（--prod）に既知の脆弱性が 1 件でもあれば落とす（pnpm audit は
+# 見つかると 0 以外で終わる）。新しい脆弱性はコードを変えなくても公開されるので、--strict に限らず
+# 毎回実行する。数秒で終わり、レジストリへの問い合わせなので turbo のキャッシュも効かない。
+# 0 件はリリースの条件でもある（.agent/commands/release.md）。
+run_step "audit (--prod)" $pnpm_cmd audit --prod
 # code-qa.yml: check-translations
 run_step "i18n (find-missing-translations)" node scripts/find-missing-translations.js
 # コードが引く翻訳のキーと差し込む値を、翻訳ファイルと突き合わせる。キーの文字列がそのまま出る誤りは、

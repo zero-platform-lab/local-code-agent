@@ -78,7 +78,7 @@ git checkout -b release/vX.Y.Z
 
 ```bash
 pnpm ci:local --strict     # 唯一のゲート。全ステップ PASS が必須
-pnpm audit                 # 0 件を維持する。非ゼロなら止める
+pnpm audit --prod          # 0 件を維持する。非ゼロなら止める（ci:local でも実行される）
 ```
 
 ### 実エンドポイントとの相性を 1 回だけ確かめる

@@ -38,7 +38,7 @@ export const groupEntryArraySchema = z.preprocess((val) => {
 	return val
 		.map((entry) => (Array.isArray(entry) && entry.length >= 1 ? entry[0] : entry))
 		.filter((entry) => !isDeprecatedGroupEntry(entry))
-}, rawGroupEntryArraySchema) as z.ZodType<ToolGroup[], z.ZodTypeDef, ToolGroup[]>
+}, rawGroupEntryArraySchema) as z.ZodType<ToolGroup[], ToolGroup[]>
 
 export const modeConfigSchema = z.object({
 	slug: z.string().regex(/^[a-zA-Z0-9-]+$/, "Slug must contain only letters numbers and dashes"),

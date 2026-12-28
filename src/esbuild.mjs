@@ -150,7 +150,9 @@ async function main() {
 		// onnxruntime-node は束ねない。native の実行ファイルを
 		// `require(`../bin/napi-v6/${process.platform}/...`)` で読むため、束ねると相対の
 		// 位置がずれる。`dist/node_modules/` へ写して、そこから解決させる。
-		external: ["vscode", "esbuild", "global-agent", ...pii.external],
+		// @aws-sdk/client-s3 は、exceljs の下の unzipper（0.12 以降）が S3 から zip を開く
+		// `Open.s3_v3` の中でだけ require する。この拡張は S3 から開かないので、束ねずに外へ置く。
+		external: ["vscode", "esbuild", "global-agent", "@aws-sdk/client-s3", ...pii.external],
 		alias: pii.alias,
 	}
 

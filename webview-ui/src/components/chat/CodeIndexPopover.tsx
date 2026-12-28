@@ -349,7 +349,7 @@ export const CodeIndexPopover: React.FC<CodeIndexPopoverProps> = ({
 			/* v8 ignore else -- 到達不能: try の中で投げるのは schema.parse だけで、parse は ZodError しか投げない。防御は残す */
 			if (error instanceof z.ZodError) {
 				const errors: Record<string, string> = {}
-				error.errors.forEach((err) => {
+				error.issues.forEach((err) => {
 					/* v8 ignore else -- 到達不能: スキーマは平らなオブジェクトで、検査は各フィールドにしか付いていないため path[0] は必ずある。防御は残す */
 					if (err.path[0]) {
 						errors[err.path[0] as string] = err.message

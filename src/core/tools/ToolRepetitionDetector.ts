@@ -1,6 +1,8 @@
 import { createHash } from "crypto"
 import stringify from "safe-stable-stringify"
 
+import { DEFAULT_CONSECUTIVE_MISTAKE_LIMIT } from "@openai-agent/types"
+
 import { ToolUse } from "../../shared/tools"
 
 /**
@@ -69,7 +71,7 @@ export class ToolRepetitionDetector {
 	 * @param window 回数を数える範囲（直近の呼び出しの数）。試験から差し替えるためにある。
 	 */
 	constructor(
-		private readonly limit: number = 3,
+		public readonly limit: number = DEFAULT_CONSECUTIVE_MISTAKE_LIMIT,
 		public readonly window: number = REPETITION_WINDOW,
 	) {}
 

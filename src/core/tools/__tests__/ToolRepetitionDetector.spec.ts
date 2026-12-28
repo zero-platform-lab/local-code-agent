@@ -1,6 +1,6 @@
 // npx vitest run core/tools/__tests__/ToolRepetitionDetector.spec.ts
 
-import type { ToolName } from "@openai-agent/types"
+import { DEFAULT_CONSECUTIVE_MISTAKE_LIMIT, type ToolName } from "@openai-agent/types"
 
 import type { ToolUse } from "../../../shared/tools"
 
@@ -194,6 +194,12 @@ describe("ToolRepetitionDetector", () => {
 		expect(
 			levels(new ToolRepetitionDetector(), 5, call("ask_followup_question", { question: "x" }), "error"),
 		).toEqual(["none", "none", "none", "none", "nudge"])
+	})
+
+	it("上限を渡さずに作ると、連続ミスの上限の既定値（5）を使い、渡せばその値を使う", () => {
+		expect(DEFAULT_CONSECUTIVE_MISTAKE_LIMIT).toBe(5)
+		expect(new ToolRepetitionDetector().limit).toBe(DEFAULT_CONSECUTIVE_MISTAKE_LIMIT)
+		expect(new ToolRepetitionDetector(0).limit).toBe(0)
 	})
 
 	it("連続ミスの上限が 0 以下（上限なし）なら止めず、立て直しまでにする", () => {

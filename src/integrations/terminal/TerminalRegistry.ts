@@ -48,14 +48,19 @@ export class TerminalRegistry {
 		try {
 			const startDisposable = vscode.window.onDidStartTerminalShellExecution?.(
 				async (e: vscode.TerminalShellExecutionStartEvent) => {
-					// Get a handle to the stream as early as possible:
-					const stream = e.execution.read()
 					const terminal = this.getTerminalByVSCETerminal(e.terminal)
 
 					console.info("[onDidStartTerminalShellExecution]", {
 						command: e.execution?.commandLine?.value,
 						terminalId: terminal?.id,
 					})
+
+					if (terminal && this.isOtherExecution(terminal, e.execution)) {
+						return
+					}
+
+					// Get a handle to the stream as early as possible:
+					const stream = e.execution.read()
 
 					if (terminal) {
 						terminal.setActiveStream(stream)
@@ -91,6 +96,10 @@ export class TerminalRegistry {
 							e,
 						)
 
+						return
+					}
+
+					if (this.isOtherExecution(terminal, e.execution)) {
 						return
 					}
 
@@ -328,6 +337,28 @@ export class TerminalRegistry {
 		}
 
 		return found
+	}
+
+	/**
+	 * 実行中のコマンドがあるターミナルで、その実行とは別の実行が届いたか。
+	 *
+	 * 同じターミナルでは、コマンドの前後に別の実行が始まることがある（VS Code が
+	 * コマンドの前に送る Ctrl+C、利用者が打ったコマンド）。届いた順で紐付けると、別の実行の
+	 * 終わりでコマンドが終わったことになり、本物のコマンドは止める操作も届かないまま残る。
+	 * コマンドが無いときの実行は、これまでどおり利用者のものとして扱う。
+	 */
+	private static isOtherExecution(terminal: AgentTerminal, execution: vscode.TerminalShellExecution): boolean {
+		if (!terminal.process || terminal.process.shellExecution === execution) {
+			return false
+		}
+
+		console.info("[TerminalRegistry] Ignoring a shell execution that is not the agent's command:", {
+			terminalId: terminal.id,
+			command: execution.commandLine.value,
+			agentCommand: terminal.process.command,
+		})
+
+		return true
 	}
 
 	private static removeTerminal(id: number) {

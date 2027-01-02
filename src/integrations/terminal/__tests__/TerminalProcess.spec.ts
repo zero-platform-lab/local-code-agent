@@ -84,6 +84,8 @@ describe("TerminalProcess", () => {
 			mockTerminal.shellIntegration.executeCommand.mockReturnValue(mockExecution)
 
 			const runPromise = terminalProcess.run("test command")
+			// 始まりの事象を自分のものと見分けるため、executeCommand が返した実行を持つ。
+			expect(terminalProcess.shellExecution).toBe(mockExecution)
 			terminalProcess.emit("stream_available", mockStream)
 			await runPromise
 
